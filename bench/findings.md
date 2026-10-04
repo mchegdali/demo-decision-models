@@ -35,14 +35,19 @@ changes latency, memory and cold start, so a CPU deployment can be judged on spe
   On rented RunPod GPUs (Ollama `clef:27b-q4_k_m`), it needs **24 GB**: it takes 20.4 GB, all
   on the GPU. On a 16 GB RTX A4000 it never loaded (out of memory for the compute buffer; see
   the failed runs). On an RTX 4090 it scores 89.2 EN / 85.3 FR, the best of any open model here,
-  at p50 460 ms / p95 720 ms, including an 87 ms network round trip. Most of its gain over
+  at p50 489 ms / p95 749 ms with the bench client on the pod. Most of its gain over
   Clef-flash is PAWS-X (87.5 / 86.5 against 78 / 77); elsewhere the two are within about two
-  points. A 48 GB L40S gives the same answers and no speed-up; it was slower here only because
-  it sat in Texas (231 ms round trip).
+  points. A 48 GB L40S gives the same answers and no speed-up (p50 931 ms, measured from the
+  desktop with a 231 ms round trip; not re-run).
+- **The network round trip wasn't what made the RunPod runs slow.** Re-running the 4090 and
+  A4000 runs with the client on the pod gave the same latency as the earlier runs from the
+  desktop (Clef p50 489 vs 460 ms; Clef-flash 716 vs 716 ms), though each earlier request
+  crossed a 74–87 ms round trip. The pods differ between runs, so this is no exact subtraction,
+  but the server side, not the network, sets these numbers.
 - **Clef-flash wasn't limited by the local GPU.** It already ran fully on the RTX 4070 (33/33
   layers, 16384-token context). The same `clef-flash:9b-q8_0` on a rented 16 GB A4000 scores the
-  same (87.6 / 84.5) and is slower (p50 716 ms with a 74 ms round trip), because the A4000 is not
-  a faster card than the 4070 and every request crosses the network.
+  same (87.6 / 84.5) and is slower (p50 716 ms, client on the pod), because the A4000 is not a
+  faster card than the 4070.
 - **Nimble 9B**: the smallest EN−FR gap with Jev, and perfect fast-path in both languages. On the
   CPU it is accurate but takes 5.6 s p50 and 19 s p95 (14.4 GiB RAM).
 - **Kev 4B and 9B**: close to Jev on accuracy (86.5–86.8 EN; 9B has a 2.3-point FR gap), but

@@ -35,7 +35,9 @@ network round trip; the data center can therefore be picked by GPU stock and pri
    `BENCH_LIMIT`, `BENCH_TASKS`, `BENCH_NOTES`.
 4. `./bench/remote.ps1 -Label <label> -VolumeId <volume id> -DataCenter <DC>`, then
    `pnpm bench:report`.
-5. Delete the pod (also after a failure): it idles once the run ends, still billed.
+5. Delete the pod with the RunPod MCP `delete-pod` tool as soon as `remote.ps1` has downloaded
+   the result (also after a failure): it idles once the run ends, still billed. Then check
+   `list-pods` is empty.
 
 S3 credentials go in `.env` as `RUNPOD_S3_ACCESS_KEY` (RunPod user id, `user_…`) and
 `RUNPOD_S3_SECRET_KEY` (an S3 API key, `rps_…`, from RunPod settings).

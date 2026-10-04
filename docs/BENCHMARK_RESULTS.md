@@ -44,14 +44,19 @@ changes latency, memory and cold start, so a CPU deployment can be judged on spe
   On rented RunPod GPUs (Ollama `clef:27b-q4_k_m`), it needs **24 GB**: it takes 20.4 GB, all
   on the GPU. On a 16 GB RTX A4000 it never loaded (out of memory for the compute buffer; see
   the failed runs). On an RTX 4090 it scores 89.2 EN / 85.3 FR, the best of any open model here,
-  at p50 460 ms / p95 720 ms, including an 87 ms network round trip. Most of its gain over
+  at p50 489 ms / p95 749 ms with the bench client on the pod. Most of its gain over
   Clef-flash is PAWS-X (87.5 / 86.5 against 78 / 77); elsewhere the two are within about two
-  points. A 48 GB L40S gives the same answers and no speed-up; it was slower here only because
-  it sat in Texas (231 ms round trip).
+  points. A 48 GB L40S gives the same answers and no speed-up (p50 931 ms, measured from the
+  desktop with a 231 ms round trip; not re-run).
+- **The network round trip wasn't what made the RunPod runs slow.** Re-running the 4090 and
+  A4000 runs with the client on the pod gave the same latency as the earlier runs from the
+  desktop (Clef p50 489 vs 460 ms; Clef-flash 716 vs 716 ms), though each earlier request
+  crossed a 74–87 ms round trip. The pods differ between runs, so this is no exact subtraction,
+  but the server side, not the network, sets these numbers.
 - **Clef-flash wasn't limited by the local GPU.** It already ran fully on the RTX 4070 (33/33
   layers, 16384-token context). The same `clef-flash:9b-q8_0` on a rented 16 GB A4000 scores the
-  same (87.6 / 84.5) and is slower (p50 716 ms with a 74 ms round trip), because the A4000 is not
-  a faster card than the 4070 and every request crosses the network.
+  same (87.6 / 84.5) and is slower (p50 716 ms, client on the pod), because the A4000 is not a
+  faster card than the 4070.
 - **Nimble 9B**: the smallest EN−FR gap with Jev, and perfect fast-path in both languages. On the
   CPU it is accurate but takes 5.6 s p50 and 19 s p95 (14.4 GiB RAM).
 - **Kev 4B and 9B**: close to Jev on accuracy (86.5–86.8 EN; 9B has a 2.3-point FR gap), but
@@ -99,8 +104,8 @@ unweighted mean over the seven scored tasks.
 | `jev-hosted`                 | hosted |    221 |    345 |       ok |          – |         – |        – |    87.4 |    85.9 |      0 |
 | `clef-flash-gpu`             |    gpu |    148 |    322 |       ok |     57.2 s |   8.1 GiB |  9.4 GiB |    88.2 |    84.8 |      0 |
 | `clef-flash-ollama-gpu`      |    gpu |    196 |    529 |       ok |     47.1 s |  11.0 GiB |  2.8 GiB |    87.4 |    84.8 |      0 |
-| `clef-flash-ollama-gpu-16gb` |    gpu |    716 |    823 |       ok |       7172 |  11.9 GiB |  0.0 GiB |    87.6 |    84.5 |      0 |
-| `clef-ollama-gpu-24gb`       |    gpu |    460 |    720 |       ok |     96.4 s |  20.4 GiB |  0.0 GiB |    89.2 |    85.3 |      0 |
+| `clef-flash-ollama-gpu-16gb` |    gpu |    716 |    989 |       ok |    109.5 s |  11.9 GiB |  0.0 GiB |    87.6 |    84.5 |      0 |
+| `clef-ollama-gpu-24gb`       |    gpu |    489 |    748 |       ok |     85.0 s |  20.4 GiB |  0.0 GiB |    89.2 |    85.3 |      0 |
 | `clef-ollama-gpu-48gb`       |    gpu |    931 |   1092 |       ok |       9865 |  20.4 GiB |  0.0 GiB |    89.1 |    85.3 |      0 |
 | `kev-0.8b-cpu`               |    cpu |    672 |   2329 | **slow** |     20.7 s |         – |  4.2 GiB |    74.9 |    59.2 |      0 |
 | `kev-0.8b-gpu`               |    gpu |     13 |     30 |       ok |     90.5 s |   5.5 GiB |  2.7 GiB |    75.3 |    59.3 |      0 |
@@ -193,8 +198,8 @@ a model across devices rather than across models. A value under 500 tok/s is fla
 | `jev-hosted`                 |           238 |          218 |       220 |        220 |            215 |            235 |            252 |         242 |    559 |         5.9 |          1996 |
 | `clef-flash-gpu`             |           141 |          175 |       141 |        143 |            141 |            289 |            324 |         428 |    425 |         8.2 |          1869 |
 | `clef-flash-ollama-gpu`      |           206 |          284 |       195 |        193 |            186 |            506 |            535 |         732 |    727 |         5.6 |          1279 |
-| `clef-flash-ollama-gpu-16gb` |           715 |          761 |       704 |        706 |            705 |            804 |            803 |         903 |    900 |         1.9 |         435 ⚠ |
-| `clef-ollama-gpu-24gb`       |           469 |          513 |       441 |        432 |            414 |            692 |            704 |         934 |    953 |         2.8 |           640 |
+| `clef-flash-ollama-gpu-16gb` |           763 |          810 |       705 |        701 |            699 |            918 |            999 |        1174 |   1169 |         1.8 |         418 ⚠ |
+| `clef-ollama-gpu-24gb`       |           474 |          517 |       467 |        484 |            474 |            710 |            762 |         982 |    969 |         2.7 |           618 |
 | `clef-ollama-gpu-48gb`       |           918 |          982 |       909 |        916 |            906 |           1039 |           1073 |        1198 |   1198 |         1.5 |         335 ⚠ |
 | `kev-0.8b-cpu`               |           653 |          831 |       665 |        662 |            580 |           2032 |           2366 |        3027 |   2949 |         1.6 |         194 ⚠ |
 | `kev-0.8b-gpu`               |            13 |           15 |        13 |         13 |             12 |             24 |             29 |          35 |    135 |        77.4 |          9136 |
@@ -221,8 +226,8 @@ repeated prompt prefix can't answer from cache.
 | `jev-hosted`                 |        223 |    216 |    213 |    239 |  1.1× |
 | `clef-flash-gpu`             |        169 |    212 |    328 |    417 |  2.5× |
 | `clef-flash-ollama-gpu`      |        234 |    330 |    528 |    737 |  3.2× |
-| `clef-flash-ollama-gpu-16gb` |        734 |    765 |    800 |    900 |  1.2× |
-| `clef-ollama-gpu-24gb`       |        458 |    504 |    659 |    881 |  1.9× |
+| `clef-flash-ollama-gpu-16gb` |        702 |    799 |    912 |    985 |  1.4× |
+| `clef-ollama-gpu-24gb`       |        515 |    567 |    727 |    948 |  1.8× |
 | `clef-ollama-gpu-48gb`       |        917 |   1004 |   1043 |   1201 |  1.3× |
 | `kev-0.8b-cpu`               |        804 |   1091 |   1779 |   3087 |  3.8× |
 | `kev-0.8b-gpu`               |         14 |     17 |     25 |     35 |  2.4× |
@@ -240,27 +245,27 @@ repeated prompt prefix can't answer from cache.
 
 ## Run configuration
 
-| Run                          |                                 Model id | Items | Wall time |                                                                                                                                            Server configuration |
-| ---------------------------- | ---------------------------------------: | ----: | --------: | --------------------------------------------------------------------------------------------------------------------------------------------------------------: |
-| `jev-hosted`                 |                             `jev-latest` |  1917 |   8.0 min |                                                                                                                                                      hosted API |
-| `clef-flash-gpu`             |                             `clef-flash` |  1917 |   5.9 min |                                                `test-typesafe-ai/clef:cu128 CLEF_DEVICE=cuda CLEF_MODEL=meossistant/clef-flash-4bit CLEF_MODEL_NAME=clef-flash` |
-| `clef-flash-ollama-gpu`      |                     `clef-flash:9b-q8_0` |  1917 |   8.7 min |                                                                                                                     `ollama/ollama:0.35.1 OLLAMA_KEEP_ALIVE=-1` |
-| `clef-flash-ollama-gpu-16gb` |                     `clef-flash:9b-q8_0` |  1917 |  24.6 min |                                                            `ollama/ollama:0.35.1 OLLAMA_KEEP_ALIVE=-1 RunPod RTX A4000 16GB (Community), network RTT p50 74 ms` |
-| `clef-ollama-gpu-24gb`       |                        `clef:27b-q4_k_m` |  1917 |  16.8 min | `ollama/ollama:0.35.1 num_ctx=16384 (model default; OLLAMA_CONTEXT_LENGTH=4096 is overridden) OLLAMA_KEEP_ALIVE=-1 RunPod RTX 4090 24GB, network RTT p50 87 ms` |
-| `clef-ollama-gpu-48gb`       |                        `clef:27b-q4_k_m` |  1917 |  31.9 min |    `ollama/ollama:0.35.1 num_ctx=16384 (model default; OLLAMA_CONTEXT_LENGTH=4096 is overridden) OLLAMA_KEEP_ALIVE=-1 RunPod L40S 48GB, network RTT p50 231 ms` |
-| `kev-0.8b-cpu`               |                             `kev-latest` |  1917 |  29.7 min |                                                                    `test-typesafe-ai/kev:cpu KEV_PREFIX_CACHE=0 KEV_RUN=jaredpalmer/kev-0.8b OMP_NUM_THREADS=8` |
-| `kev-0.8b-gpu`               |                             `kev-latest` |  1917 |   0.7 min |                                                                                    `test-typesafe-ai/kev:cu128 KEV_PREFIX_CACHE=0 KEV_RUN=jaredpalmer/kev-0.8b` |
-| `kev-4b-cpu`                 |                             `kev-latest` |  1917 | 164.6 min |                                                                      `test-typesafe-ai/kev:cpu KEV_PREFIX_CACHE=0 KEV_RUN=jaredpalmer/kev-4b OMP_NUM_THREADS=8` |
-| `kev-4b-gpu`                 |                             `kev-latest` |  1917 |  36.1 min |                                                                                      `test-typesafe-ai/kev:cu128 KEV_PREFIX_CACHE=0 KEV_RUN=jaredpalmer/kev-4b` |
-| `kev-9b-gpu`                 |                             `kev-latest` |  1917 |  51.3 min |                                                                                      `test-typesafe-ai/kev:cu128 KEV_PREFIX_CACHE=0 KEV_RUN=jaredpalmer/kev-9b` |
-| `nimble-cpu`                 |                       `nimble:9b-q4_K_M` |  1917 | 254.3 min |                                                                                                 `ollama/ollama:latest OLLAMA_KEEP_ALIVE=-1 OLLAMA_NUM_THREAD=8` |
-| `nimble-gpu`                 |                       `nimble:9b-q4_K_M` |  1917 |  17.0 min |                                                                                                                     `ollama/ollama:latest OLLAMA_KEEP_ALIVE=-1` |
-| `tev1-0.8b-gpu`              |                         `tev1:0.8b-q8_0` |  1917 |   3.4 min |                                                                                                                     `ollama/ollama:0.35.1 OLLAMA_KEEP_ALIVE=-1` |
-| `tev1-4b-gpu`                |                           `tev1:4b-q8_0` |  1917 |  17.1 min |                                                                                                                     `ollama/ollama:0.35.1 OLLAMA_KEEP_ALIVE=-1` |
-| `laya-cpu`                   |                 `convaiinnovations/laya` |  1917 |  11.9 min |                                                                                                               `test-typesafe-ai/laya:0.3.21-cpu LAYA_THREADS=8` |
-| `laya-gpu`                   |                 `convaiinnovations/laya` |  1917 |   1.7 min |                                                                                                           `test-typesafe-ai/laya:0.3.21-cu128 LAYA_DEVICE=cuda` |
-| `laya-typed-cpu`             | `convaiinnovations/laya-typed-decisions` |  1917 |  16.5 min |                                                                                                               `test-typesafe-ai/laya:0.3.21-cpu LAYA_THREADS=8` |
-| `laya-typed-gpu`             | `convaiinnovations/laya-typed-decisions` |  1917 |   1.8 min |                                                                                                           `test-typesafe-ai/laya:0.3.21-cu128 LAYA_DEVICE=cuda` |
+| Run                          |                                 Model id | Items | Wall time |                                                                                                                                                       Server configuration |
+| ---------------------------- | ---------------------------------------: | ----: | --------: | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------: |
+| `jev-hosted`                 |                             `jev-latest` |  1917 |   8.0 min |                                                                                                                                                                 hosted API |
+| `clef-flash-gpu`             |                             `clef-flash` |  1917 |   5.9 min |                                                           `test-typesafe-ai/clef:cu128 CLEF_DEVICE=cuda CLEF_MODEL=meossistant/clef-flash-4bit CLEF_MODEL_NAME=clef-flash` |
+| `clef-flash-ollama-gpu`      |                     `clef-flash:9b-q8_0` |  1917 |   8.7 min |                                                                                                                                `ollama/ollama:0.35.1 OLLAMA_KEEP_ALIVE=-1` |
+| `clef-flash-ollama-gpu-16gb` |                     `clef-flash:9b-q8_0` |  1917 |  25.6 min |                                                                        `ollama/ollama:0.35.1 OLLAMA_KEEP_ALIVE=-1 RunPod RTX A4000 16GB EUR-IS-1, bench client on the pod` |
+| `clef-ollama-gpu-24gb`       |                        `clef:27b-q4_k_m` |  1917 |  17.5 min | `ollama/ollama:0.35.1 num_ctx=16384 (model default; OLLAMA_CONTEXT_LENGTH=4096 is overridden) OLLAMA_KEEP_ALIVE=-1 RunPod RTX 4090 24GB EUR-IS-1, bench client on the pod` |
+| `clef-ollama-gpu-48gb`       |                        `clef:27b-q4_k_m` |  1917 |  31.9 min |               `ollama/ollama:0.35.1 num_ctx=16384 (model default; OLLAMA_CONTEXT_LENGTH=4096 is overridden) OLLAMA_KEEP_ALIVE=-1 RunPod L40S 48GB, network RTT p50 231 ms` |
+| `kev-0.8b-cpu`               |                             `kev-latest` |  1917 |  29.7 min |                                                                               `test-typesafe-ai/kev:cpu KEV_PREFIX_CACHE=0 KEV_RUN=jaredpalmer/kev-0.8b OMP_NUM_THREADS=8` |
+| `kev-0.8b-gpu`               |                             `kev-latest` |  1917 |   0.7 min |                                                                                               `test-typesafe-ai/kev:cu128 KEV_PREFIX_CACHE=0 KEV_RUN=jaredpalmer/kev-0.8b` |
+| `kev-4b-cpu`                 |                             `kev-latest` |  1917 | 164.6 min |                                                                                 `test-typesafe-ai/kev:cpu KEV_PREFIX_CACHE=0 KEV_RUN=jaredpalmer/kev-4b OMP_NUM_THREADS=8` |
+| `kev-4b-gpu`                 |                             `kev-latest` |  1917 |  36.1 min |                                                                                                 `test-typesafe-ai/kev:cu128 KEV_PREFIX_CACHE=0 KEV_RUN=jaredpalmer/kev-4b` |
+| `kev-9b-gpu`                 |                             `kev-latest` |  1917 |  51.3 min |                                                                                                 `test-typesafe-ai/kev:cu128 KEV_PREFIX_CACHE=0 KEV_RUN=jaredpalmer/kev-9b` |
+| `nimble-cpu`                 |                       `nimble:9b-q4_K_M` |  1917 | 254.3 min |                                                                                                            `ollama/ollama:latest OLLAMA_KEEP_ALIVE=-1 OLLAMA_NUM_THREAD=8` |
+| `nimble-gpu`                 |                       `nimble:9b-q4_K_M` |  1917 |  17.0 min |                                                                                                                                `ollama/ollama:latest OLLAMA_KEEP_ALIVE=-1` |
+| `tev1-0.8b-gpu`              |                         `tev1:0.8b-q8_0` |  1917 |   3.4 min |                                                                                                                                `ollama/ollama:0.35.1 OLLAMA_KEEP_ALIVE=-1` |
+| `tev1-4b-gpu`                |                           `tev1:4b-q8_0` |  1917 |  17.1 min |                                                                                                                                `ollama/ollama:0.35.1 OLLAMA_KEEP_ALIVE=-1` |
+| `laya-cpu`                   |                 `convaiinnovations/laya` |  1917 |  11.9 min |                                                                                                                          `test-typesafe-ai/laya:0.3.21-cpu LAYA_THREADS=8` |
+| `laya-gpu`                   |                 `convaiinnovations/laya` |  1917 |   1.7 min |                                                                                                                      `test-typesafe-ai/laya:0.3.21-cu128 LAYA_DEVICE=cuda` |
+| `laya-typed-cpu`             | `convaiinnovations/laya-typed-decisions` |  1917 |  16.5 min |                                                                                                                          `test-typesafe-ai/laya:0.3.21-cpu LAYA_THREADS=8` |
+| `laya-typed-gpu`             | `convaiinnovations/laya-typed-decisions` |  1917 |   1.8 min |                                                                                                                      `test-typesafe-ai/laya:0.3.21-cu128 LAYA_DEVICE=cuda` |
 
 ## Method
 
@@ -351,10 +356,13 @@ single question written once for every model (public tasks).
   before the run; cold start is weight load from that volume + first decision, so it depends on
   the volume's throughput. Peak VRAM / RAM come from Ollama's `/api/ps`
   (model memory on the GPU / offloaded to the CPU), not `nvidia-smi`. The model's own
-  16384-token context overrides `OLLAMA_CONTEXT_LENGTH`, so all pods run at 16384. The three
-  runs went in parallel, one pod each, and each pod was deleted when its run ended.
-  `clef-flash-ollama-gpu-16gb` repeats the local `clef-flash-ollama-gpu` run the same way on a
-  Community Cloud RTX A4000 16 GB, to check whether the local 12 GB card limited Clef-flash.
+  16384-token context overrides `OLLAMA_CONTEXT_LENGTH`, so all pods run at 16384. Runs went in
+  parallel, one pod each, and each pod was deleted when its run ended. `clef-ollama-gpu-24gb`
+  and `clef-flash-ollama-gpu-16gb` were re-run with the client on the pod (EUR-IS-1, one shared
+  volume); `-48gb` was not, as no data center with network volumes had L40S stock, so it keeps
+  its desktop round trip. `clef-flash-ollama-gpu-16gb` repeats the local `clef-flash-ollama-gpu`
+  run the same way on a Secure Cloud RTX A4000 16 GB, to check whether the local 12 GB card
+  limited Clef-flash.
 - **Tev1**: `tev1:0.8b-q8_0` and `tev1:4b-q8_0` on Ollama 0.35.1, the same weights on both devices.
 - **Clef (27B), custom server**: too large for either device alone (54 GB in BF16). The GPU run loads it in NF4
   (quantized while loading, about 15 GB) onto the GPU and lets the Windows driver spill what

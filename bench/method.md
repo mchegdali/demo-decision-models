@@ -87,10 +87,13 @@ single question written once for every model (public tasks).
   before the run; cold start is weight load from that volume + first decision, so it depends on
   the volume's throughput. Peak VRAM / RAM come from Ollama's `/api/ps`
   (model memory on the GPU / offloaded to the CPU), not `nvidia-smi`. The model's own
-  16384-token context overrides `OLLAMA_CONTEXT_LENGTH`, so all pods run at 16384. The three
-  runs went in parallel, one pod each, and each pod was deleted when its run ended.
-  `clef-flash-ollama-gpu-16gb` repeats the local `clef-flash-ollama-gpu` run the same way on a
-  Community Cloud RTX A4000 16 GB, to check whether the local 12 GB card limited Clef-flash.
+  16384-token context overrides `OLLAMA_CONTEXT_LENGTH`, so all pods run at 16384. Runs went in
+  parallel, one pod each, and each pod was deleted when its run ended. `clef-ollama-gpu-24gb`
+  and `clef-flash-ollama-gpu-16gb` were re-run with the client on the pod (EUR-IS-1, one shared
+  volume); `-48gb` was not, as no data center with network volumes had L40S stock, so it keeps
+  its desktop round trip. `clef-flash-ollama-gpu-16gb` repeats the local `clef-flash-ollama-gpu`
+  run the same way on a Secure Cloud RTX A4000 16 GB, to check whether the local 12 GB card
+  limited Clef-flash.
 - **Tev1**: `tev1:0.8b-q8_0` and `tev1:4b-q8_0` on Ollama 0.35.1, the same weights on both devices.
 - **Clef (27B), custom server**: too large for either device alone (54 GB in BF16). The GPU run loads it in NF4
   (quantized while loading, about 15 GB) onto the GPU and lets the Windows driver spill what
