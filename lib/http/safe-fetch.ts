@@ -13,7 +13,7 @@ import {
   UnsupportedScheme,
 } from "./errors.ts";
 
-const USER_AGENT = "test-typesafe-ai/1.0 (+https://github.com/mchegdali)";
+const USER_AGENT = "demo-decision-models/1.0 (+https://github.com/mchegdali)";
 const FETCH_TIMEOUT_MS = 15_000;
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 const MAX_REDIRECTS = 5;

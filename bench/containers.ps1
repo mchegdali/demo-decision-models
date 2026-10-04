@@ -39,18 +39,18 @@ $Ollama = @{ Port = 11434; ContainerPort = 11434; Name = "ollama"; Volume = "oll
 
 # One entry per benchmark run: server + device + the model id the client asks for.
 $Runs = [ordered]@{
-  "laya-gpu"              = $Laya + @{ Image = "test-typesafe-ai/laya:0.3.21-cu128"; Gpu = $true; ModelId = "convaiinnovations/laya"; Env = @{ LAYA_DEVICE = "cuda" } }
-  "laya-cpu"              = $Laya + @{ Image = "test-typesafe-ai/laya:0.3.21-cpu"; Gpu = $false; ModelId = "convaiinnovations/laya"; Env = @{ LAYA_THREADS = $CpuThreads } }
-  "laya-typed-gpu"        = $Laya + @{ Image = "test-typesafe-ai/laya:0.3.21-cu128"; Gpu = $true; ModelId = "convaiinnovations/laya-typed-decisions"; Env = @{ LAYA_DEVICE = "cuda" } }
-  "laya-typed-cpu"        = $Laya + @{ Image = "test-typesafe-ai/laya:0.3.21-cpu"; Gpu = $false; ModelId = "convaiinnovations/laya-typed-decisions"; Env = @{ LAYA_THREADS = $CpuThreads } }
+  "laya-gpu"              = $Laya + @{ Image = "demo-decision-models/laya:0.3.21-cu128"; Gpu = $true; ModelId = "convaiinnovations/laya"; Env = @{ LAYA_DEVICE = "cuda" } }
+  "laya-cpu"              = $Laya + @{ Image = "demo-decision-models/laya:0.3.21-cpu"; Gpu = $false; ModelId = "convaiinnovations/laya"; Env = @{ LAYA_THREADS = $CpuThreads } }
+  "laya-typed-gpu"        = $Laya + @{ Image = "demo-decision-models/laya:0.3.21-cu128"; Gpu = $true; ModelId = "convaiinnovations/laya-typed-decisions"; Env = @{ LAYA_DEVICE = "cuda" } }
+  "laya-typed-cpu"        = $Laya + @{ Image = "demo-decision-models/laya:0.3.21-cpu"; Gpu = $false; ModelId = "convaiinnovations/laya-typed-decisions"; Env = @{ LAYA_THREADS = $CpuThreads } }
   # Kev: prefix cache off so repeated states don't flatter the numbers; CPU defaults to fp32,
   # which Kev-9B (36 GB) can't fit, so it runs in bf16.
-  "kev-0.8b-gpu"          = $Kev + @{ Image = "test-typesafe-ai/kev:cu128"; Gpu = $true; ModelId = "kev-latest"; Env = @{ KEV_RUN = "jaredpalmer/kev-0.8b"; KEV_PREFIX_CACHE = "0" } }
-  "kev-0.8b-cpu"          = $Kev + @{ Image = "test-typesafe-ai/kev:cpu"; Gpu = $false; ModelId = "kev-latest"; Env = @{ KEV_RUN = "jaredpalmer/kev-0.8b"; KEV_PREFIX_CACHE = "0"; OMP_NUM_THREADS = $CpuThreads } }
-  "kev-4b-gpu"            = $Kev + @{ Image = "test-typesafe-ai/kev:cu128"; Gpu = $true; ModelId = "kev-latest"; Env = @{ KEV_RUN = "jaredpalmer/kev-4b"; KEV_PREFIX_CACHE = "0" } }
-  "kev-4b-cpu"            = $Kev + @{ Image = "test-typesafe-ai/kev:cpu"; Gpu = $false; ModelId = "kev-latest"; Env = @{ KEV_RUN = "jaredpalmer/kev-4b"; KEV_PREFIX_CACHE = "0"; OMP_NUM_THREADS = $CpuThreads } }
-  "kev-9b-gpu"            = $Kev + @{ Image = "test-typesafe-ai/kev:cu128"; Gpu = $true; ModelId = "kev-latest"; Env = @{ KEV_RUN = "jaredpalmer/kev-9b"; KEV_PREFIX_CACHE = "0" } }
-  "kev-9b-cpu"            = $Kev + @{ Image = "test-typesafe-ai/kev:cpu"; Gpu = $false; ModelId = "kev-latest"; Env = @{ KEV_RUN = "jaredpalmer/kev-9b"; KEV_PREFIX_CACHE = "0"; KEV_DTYPE = "bf16"; OMP_NUM_THREADS = $CpuThreads } }
+  "kev-0.8b-gpu"          = $Kev + @{ Image = "demo-decision-models/kev:cu128"; Gpu = $true; ModelId = "kev-latest"; Env = @{ KEV_RUN = "jaredpalmer/kev-0.8b"; KEV_PREFIX_CACHE = "0" } }
+  "kev-0.8b-cpu"          = $Kev + @{ Image = "demo-decision-models/kev:cpu"; Gpu = $false; ModelId = "kev-latest"; Env = @{ KEV_RUN = "jaredpalmer/kev-0.8b"; KEV_PREFIX_CACHE = "0"; OMP_NUM_THREADS = $CpuThreads } }
+  "kev-4b-gpu"            = $Kev + @{ Image = "demo-decision-models/kev:cu128"; Gpu = $true; ModelId = "kev-latest"; Env = @{ KEV_RUN = "jaredpalmer/kev-4b"; KEV_PREFIX_CACHE = "0" } }
+  "kev-4b-cpu"            = $Kev + @{ Image = "demo-decision-models/kev:cpu"; Gpu = $false; ModelId = "kev-latest"; Env = @{ KEV_RUN = "jaredpalmer/kev-4b"; KEV_PREFIX_CACHE = "0"; OMP_NUM_THREADS = $CpuThreads } }
+  "kev-9b-gpu"            = $Kev + @{ Image = "demo-decision-models/kev:cu128"; Gpu = $true; ModelId = "kev-latest"; Env = @{ KEV_RUN = "jaredpalmer/kev-9b"; KEV_PREFIX_CACHE = "0" } }
+  "kev-9b-cpu"            = $Kev + @{ Image = "demo-decision-models/kev:cpu"; Gpu = $false; ModelId = "kev-latest"; Env = @{ KEV_RUN = "jaredpalmer/kev-9b"; KEV_PREFIX_CACHE = "0"; KEV_DTYPE = "bf16"; OMP_NUM_THREADS = $CpuThreads } }
   # Ollama library decision models (pull first with -Action pull); keep-alive -1 so Ollama never
   # unloads mid-run. The same weights run on both devices.
   "nimble-gpu"            = $Ollama + @{ Gpu = $true; ModelId = "nimble:9b-q4_K_M"; Env = @{ OLLAMA_KEEP_ALIVE = "-1" } }

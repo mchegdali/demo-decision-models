@@ -1,4 +1,4 @@
-name: test-typesafe-ai
+name: demo-decision-models
 
 # Ollama serving its library decision models (clef-flash, clef, nimble, tev1) on /v1/systemone.
 # Docker users only: wslc has no compose support, see bench/containers.ps1 for the wslc commands.

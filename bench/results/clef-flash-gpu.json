@@ -5,7 +5,7 @@
   "baseURL": "http://127.0.0.1:8010/v1",
   "modelId": "clef-flash",
   "container": "clef",
-  "notes": "test-typesafe-ai/clef:cu128 CLEF_DEVICE=cuda CLEF_MODEL=meossistant/clef-flash-4bit CLEF_MODEL_NAME=clef-flash",
+  "notes": "demo-decision-models/clef:cu128 CLEF_DEVICE=cuda CLEF_MODEL=meossistant/clef-flash-4bit CLEF_MODEL_NAME=clef-flash",
   "startedAt": "2026-10-04T11:38:42.295Z",
   "wallSeconds": 353.277185
  },

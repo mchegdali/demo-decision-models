@@ -5,7 +5,7 @@
   "baseURL": "http://127.0.0.1:8000/v1",
   "modelId": "convaiinnovations/laya-typed-decisions",
   "container": "laya",
-  "notes": "test-typesafe-ai/laya:0.3.21-cu128 LAYA_DEVICE=cuda",
+  "notes": "demo-decision-models/laya:0.3.21-cu128 LAYA_DEVICE=cuda",
   "startedAt": "2026-10-03T21:55:45.767Z",
   "wallSeconds": 106.9651984
  },

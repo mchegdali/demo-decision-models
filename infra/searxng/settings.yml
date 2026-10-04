@@ -3,7 +3,7 @@
 use_default_settings: true
 
 general:
-  instance_name: "test-typesafe-ai (local)"
+  instance_name: "demo-decision-models (local)"
 
 server:
   bind_address: "0.0.0.0"

@@ -1,4 +1,4 @@
-name: test-typesafe-ai
+name: demo-decision-models
 
 services:
   searxng:

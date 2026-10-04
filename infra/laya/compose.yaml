@@ -1,4 +1,4 @@
-name: test-typesafe-ai
+name: demo-decision-models
 
 services:
   laya:
@@ -6,7 +6,7 @@ services:
       context: .
       args:
         LAYA_VERSION: "0.3.21"
-    image: test-typesafe-ai/laya:0.3.21
+    image: demo-decision-models/laya:0.3.21
     pull_policy: build
     restart: unless-stopped
     ports:

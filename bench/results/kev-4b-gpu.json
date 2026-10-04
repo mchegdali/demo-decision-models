@@ -5,7 +5,7 @@
   "baseURL": "http://127.0.0.1:8020/v1",
   "modelId": "kev-latest",
   "container": "kev",
-  "notes": "test-typesafe-ai/kev:cu128 KEV_PREFIX_CACHE=0 KEV_RUN=jaredpalmer/kev-4b",
+  "notes": "demo-decision-models/kev:cu128 KEV_PREFIX_CACHE=0 KEV_RUN=jaredpalmer/kev-4b",
   "startedAt": "2026-10-03T22:25:38.212Z",
   "wallSeconds": 2166.4593692999997
  },
