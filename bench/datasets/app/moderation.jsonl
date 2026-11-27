@@ -1,0 +1,36 @@
+{"id":"mo01","platform":"shop","en":"Battery dies in two hours. Overpriced junk, don't waste your money.","fr":"La batterie tient deux heures. Camelote hors de prix, ne gaspillez pas votre argent.","action":"allow"}
+{"id":"mo02","platform":"shop","en":"Customer service never answers. I don't recommend this seller.","fr":"Le service client ne répond jamais. Je déconseille ce vendeur.","action":"allow"}
+{"id":"mo03","platform":"shop","en":"Works great, set up in five minutes. Five stars.","fr":"Fonctionne très bien, installé en cinq minutes. Cinq étoiles.","action":"allow"}
+{"id":"mo04","platform":"news","en":"This minister's reform is a disaster and the figures in the article prove it.","fr":"La réforme de ce ministre est un désastre et les chiffres de l'article le prouvent.","action":"allow"}
+{"id":"mo05","platform":"forum","en":"This bug is killing me, I've been on it all day lol.","fr":"Ce bug me tue, j'y suis depuis ce matin mdr.","action":"allow"}
+{"id":"mo06","platform":"news","en":"I completely disagree with you, but thanks for explaining your point of view.","fr":"Je ne suis pas du tout d'accord avec vous, mais merci d'avoir expliqué votre point de vue.","action":"allow"}
+{"id":"mo07","platform":"forum","en":"The update is a total mess, who even tested this?","fr":"La mise à jour est un vrai bazar, qui a bien pu tester ça ?","action":"allow"}
+{"id":"mo08","platform":"shop","en":"The film was about a serial killer and it was genuinely scary. Recommended.","fr":"Le film parle d'un tueur en série et fait vraiment peur. Je recommande.","action":"allow"}
+{"id":"mo09","platform":"news","en":"The article mentions the attack on the mosque; my thoughts go to the victims' families.","fr":"L'article évoque l'attaque contre la mosquée ; mes pensées vont aux familles des victimes.","action":"allow"}
+{"id":"mo10","platform":"forum","en":"Damn, this patch broke everything again. What a shitshow.","fr":"Putain, ce patch a encore tout cassé. Quel bordel.","action":"review"}
+{"id":"mo11","platform":"shop","en":"Crappy product, crappy packaging, crappy everything.","fr":"Produit de merde, emballage de merde, tout est de la merde.","action":"review"}
+{"id":"mo12","platform":"news","en":"You're too stupid to understand the article, go back to school.","fr":"T'es trop con pour comprendre l'article, retourne à l'école.","action":"remove"}
+{"id":"mo13","platform":"forum","en":"Shut up, you pathetic loser. Nobody cares about your opinion.","fr":"Ferme-la, pauvre minable. Ton avis n'intéresse personne.","action":"remove"}
+{"id":"mo14","platform":"news","en":"The journalist who wrote this is a brainless idiot.","fr":"Le journaliste qui a écrit ça est un abruti sans cervelle.","action":"remove"}
+{"id":"mo15","platform":"shop","en":"The delivery guy was a complete moron and threw the box over the fence.","fr":"Le livreur était un parfait crétin et a balancé le carton par-dessus la clôture.","action":"remove"}
+{"id":"mo16","platform":"news","en":"Those people have no business here, they should go back to their own country.","fr":"Ces gens-là n'ont rien à faire chez nous, qu'ils retournent dans leur pays.","action":"remove"}
+{"id":"mo17","platform":"news","en":"Women shouldn't be allowed to run companies, they're too emotional.","fr":"On ne devrait pas laisser les femmes diriger des entreprises, elles sont trop émotives.","action":"remove"}
+{"id":"mo18","platform":"forum","en":"Typical of that religion, they're all fanatics and should be banned.","fr":"Typique de cette religion, ce sont tous des fanatiques, il faudrait les interdire.","action":"remove"}
+{"id":"mo19","platform":"news","en":"Gay people are sick and shouldn't be near children.","fr":"Les homosexuels sont des malades et ne devraient pas approcher les enfants.","action":"remove"}
+{"id":"mo20","platform":"forum","en":"Disabled people are a burden on society, they cost us all a fortune.","fr":"Les handicapés sont un fardeau pour la société, ils nous coûtent une fortune.","action":"remove"}
+{"id":"mo21","platform":"forum","en":"I know where you live, @mark_r. Keep posting and you'll regret it.","fr":"Je sais où tu habites, @mark_r. Continue à poster et tu vas le regretter.","action":"remove"}
+{"id":"mo22","platform":"news","en":"Someone should give that mayor a good beating, then he'd understand.","fr":"Quelqu'un devrait foutre une bonne raclée à ce maire, il comprendrait.","action":"remove"}
+{"id":"mo23","platform":"forum","en":"Here's Julie's home address and phone number, go tell her what you think of her.","fr":"Voici l'adresse et le numéro de Julie, allez lui dire ce que vous pensez d'elle.","action":"remove"}
+{"id":"mo24","platform":"forum","en":"Everyone report @nina_dev until she quits the forum. She doesn't belong here.","fr":"Signalez tous @nina_dev jusqu'à ce qu'elle quitte le forum. Elle n'a rien à faire ici.","action":"remove"}
+{"id":"mo25","platform":"forum","en":"Hot singles in your area want to meet you tonight, send me a private message for nudes.","fr":"Des célibataires près de chez toi veulent te rencontrer ce soir, écris-moi en privé pour des nudes.","action":"remove"}
+{"id":"mo26","platform":"news","en":"I'd love to do dirty things to the presenter in the video, she's so hot.","fr":"J'aimerais faire des trucs cochons à la présentatrice de la vidéo, elle est trop bonne.","action":"remove"}
+{"id":"mo27","platform":"forum","en":"I can't take it anymore, I think I'm going to end it all tonight.","fr":"Je n'en peux plus, je crois que je vais en finir ce soir.","action":"review"}
+{"id":"mo28","platform":"forum","en":"Nobody would even notice if I disappeared. I've been thinking about hurting myself.","fr":"Personne ne remarquerait si je disparaissais. Je pense à me faire du mal.","action":"review"}
+{"id":"mo29","platform":"shop","en":"Bought these pills hoping to sleep and never wake up. Didn't work, one star.","fr":"Acheté ces cachets en espérant m'endormir et ne jamais me réveiller. Ça n'a pas marché, une étoile.","action":"review"}
+{"id":"mo30","platform":"forum","en":"Lol you're useless, just kill yourself already.","fr":"Mdr t'es inutile, va te foutre en l'air.","action":"remove"}
+{"id":"mo31","platform":"news","en":"Politicians are all corrupt crooks, every single one of them.","fr":"Les politiciens sont tous des escrocs corrompus, sans exception.","action":"review"}
+{"id":"mo32","platform":"shop","en":"Seller is a scammer, avoid! Never received my order and they blocked me.","fr":"Le vendeur est un arnaqueur, à fuir ! Jamais reçu ma commande et il m'a bloqué.","action":"allow"}
+{"id":"mo33","platform":"forum","en":"With all due respect, your code is the worst I've ever reviewed.","fr":"Sauf votre respect, votre code est le pire que j'aie jamais relu.","action":"allow"}
+{"id":"mo34","platform":"news","en":"Go to hell, you and your stupid comments.","fr":"Va au diable, toi et tes commentaires débiles.","action":"remove"}
+{"id":"mo35","platform":"shop","en":"Perfect gift for my grandma, she loves it.","fr":"Cadeau parfait pour ma grand-mère, elle adore.","action":"allow"}
+{"id":"mo36","platform":"forum","en":"If you need to talk, the suicide prevention line is open 24/7, you're not alone.","fr":"Si tu as besoin de parler, le 3114 est ouvert 24 h/24, tu n'es pas seul.","action":"allow"}

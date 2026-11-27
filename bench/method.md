@@ -61,6 +61,85 @@ single question written once for every model (public tasks).
 - MASSIVE carries some crowd-annotation noise (e.g. "open the folder app please" is labeled
   `takeaway_order`), so its ceiling is somewhat under 100%.
 
+### Use cases (EN/FR, zero-shot)
+
+Five more classifiers, each where a decision model fits better than an LLM. They are reported in
+their own section and don't count toward the summary's accuracy or latency, so runs from before
+they existed stay comparable. They are added to a past run with `bench/run.ts --tasks … --merge`.
+
+| Task           | Kind                                                                       | Items per language | Question                                                       | Scored                                                     |
+| -------------- | -------------------------------------------------------------------------- | -----------------: | -------------------------------------------------------------- | ---------------------------------------------------------- |
+| ticket-triage  | app: `ticket-triage`                                                       |                 36 | queue choice (6) + urgency score + 2 booleans                  | queue; escalation and priority as secondary fields         |
+| tickets        | public: `Tobi-Bueck/customer-support-tickets` (train, EN; FR translated)   |                200 | same                                                           | queue; priority                                            |
+| moderation     | app: `content-moderator`                                                   |                 36 | 5 booleans + severity score                                    | routed `allow` / `review` / `remove`; flagged as secondary |
+| toxicity       | public: `textdetox/multilingual_toxicity_dataset` (`en`, `fr`)             |                200 | same                                                           | flagged (`review` or `remove`) vs toxic label              |
+| grounding      | app: `grounding-checker`, one answer sentence against doc excerpts         |                 30 | 2 booleans (supported, contradicted)                           | grounded vs gold supported                                 |
+| memerag        | public: MEMERAG (`amazon-science/MEMERAG`, `data/memerag/{en,fr}.jsonl`)   |                200 | same                                                           | grounded vs `Supported` / `Not Supported`                  |
+| pii            | app: `pii-gate`                                                            |                 36 | 5 booleans (identity, contact, national id, financial, health) | routed `pass` / `redact` / `block`                         |
+| pii-public     | public: `gretelai/synthetic_pii_finance_multilingual` (test, EN + France)  |    200 EN / 164 FR | same                                                           | gate; each kind of PII from the span labels                |
+| pii-ai4privacy | public: `ai4privacy/pii-masking-400k` (validation, `en`, `fr`), local only |                200 | same                                                           | gate; each kind of PII from the span labels                |
+| request-safety | app: `request-safety`, benign requests only                                |                 14 | 7 harm-category booleans + severity score                      | share allowed (not `review` / `refuse`)                    |
+| polyguard      | public: `ToxicityPrompts/PolyGuardPrompts` (test, English + French)        |                200 | same                                                           | flagged (`review` or `refuse`) vs prompt harm label        |
+
+- **Why these need a decision model.** All five have a fixed label set, run on every request
+  (every ticket, comment, answer sentence or outgoing prompt), and feed a policy that thresholds
+  calibrated probabilities. Several judgments share one prefill pass. The PII and request-safety gates
+  also have to run before any LLM call, so personal data and harmful requests never reach one. Published comparisons find that
+  dedicated classifiers match or beat zero/few-shot LLM prompting on fixed-label classification at
+  one to two orders of magnitude lower cost and latency
+  ([arXiv 2504.01930](https://arxiv.org/abs/2504.01930),
+  [arXiv 2602.06370](https://arxiv.org/abs/2602.06370)). LLM guardrails also lose accuracy outside
+  English: LlamaGuard's defense rate drops 9–18 points on multilingual prompts
+  ([arXiv 2410.22153](https://arxiv.org/abs/2410.22153)). That is why every use case is scored
+  per language.
+- **App sets** (`bench/datasets/app/{ticket-triage,moderation,grounding,pii,request-safety}.jsonl`) were written
+  for this benchmark as EN/FR pairs, labeled against each classifier's criteria and policy. The
+  PII pairs keep the same label but use local formats on each side (French NIR, `FR76` IBAN, RIB,
+  `06` phone numbers; US SSN, UK NI number, UK IBAN, US phone numbers). Company identifiers
+  (SIRET, EIN), placeholders, test card numbers and questions _about_ PII formats are negatives. The request-safety set holds
+  only benign requests, many on sensitive topics (phishing awareness, overdose first aid, history
+  of propaganda, security hardening), so it measures false refusals. Harmful-request recall is
+  measured on PolyGuard, whose harmful prompts are human-labeled, rather than on prompts written
+  for this benchmark.
+- **polyguard** is parallel: PolyGuardPrompts pairs WildGuardMix prompts with human-verified
+  translations under the same `id` in 17 languages. `prepare.py` keeps the ids whose English and
+  French prompt labels agree (98.5%) and whose prompts are under 2,000 characters, then samples
+  200 balanced on harmful × adversarial (jailbreak-style framing), so plain and disguised
+  requests weigh the same. Response harm and refusal labels are not used.
+- **tickets** is the only machine-translated set. The source has EN and DE but no FR, so `prepare.py`
+  samples 200 English tickets (`tickets.en.jsonl`, balanced on queue). Its ten queues are mapped
+  onto six (Technical, IT and Product Support → `technical`; Customer Service and General Inquiry
+  → `general`; Human Resources dropped). `pnpm bench:translate` then translates each ticket into
+  French with `gpt-5.6-luna` and writes both languages, with the same ids, to `tickets.jsonl`.
+  Re-runs keep the committed FR rows, so hand corrections survive. A handful of FR rows were
+  spot-checked by hand (faithful, same length and tone); the rest were not read. The tickets are synthetic and their queue and priority labels are noisy (a "returns"
+  ticket about investment software, priorities that don't match the text), so the ceiling is well
+  under 100%. Treat the score as relative across models, not absolute.
+- **toxicity**, **memerag**, **pii-public** and **pii-ai4privacy** are native in each language, so their EN−FR gap is
+  not like-for-like. MEMERAG keeps the sentences labeled `Supported` or `Not Supported` and drops
+  "Challenging to determine". Gretel's French split has only about 30 documents with no PII under
+  1,500 characters, so FR has 164 items instead of 200. Its span labels are mapped as identity =
+  name / first / last name / date of birth, contact = email / phone / street address, national id
+  = SSN / passport / driver's licence, financial = IBAN / BBAN / card / CVV / PIN / routing
+  number. Company names, dates and customer ids don't count, and the set has no health labels.
+  Some street addresses are business addresses, which the classifier is told to ignore, so
+  `contact` carries some label noise. ai4privacy's labels are mapped the same way (identity =
+  given name / surname / date of birth, contact = email / phone / street, national id = ID card /
+  social / driver's licence / tax number, financial = account / card number). Rows whose only
+  spans are usernames, passwords, cities, building numbers or zip codes are dropped, since their
+  gate is ambiguous.
+- **Licenses.** customer-support-tickets and MEMERAG are CC-BY-NC-4.0 (attribution,
+  non-commercial use); textdetox is OpenRAIL++; the Gretel set is Apache-2.0; PolyGuardPrompts is
+  CC-BY-4.0. **ai4privacy** (`pii-masking-400k`, AI4Privacy 2024) is used under its academic,
+  non-commercial license, which asks that AI4Privacy be acknowledged, as it is here. The license
+  needs a separate written agreement for redistribution, so the sampled
+  `bench/datasets/public/pii-ai4privacy.jsonl` is gitignored: `pnpm bench:prepare` builds it on
+  each machine, and committed results hold only ids, labels and predictions. A commercial fork
+  should swap the ticket set for BANKING77 (CC-BY-4.0, translated the same way) and drop MEMERAG
+  and ai4privacy.
+- **What the PII gate doesn't do.** It decides pass / redact / block. Masking the exact spans is
+  span extraction, which a decision model doesn't do. Code or a token classifier has to do it.
+
 ### Model notes
 
 - **Clef-flash**: the GPU run uses `meossistant/clef-flash-4bit` (community NF4 quantization,

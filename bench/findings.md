@@ -78,6 +78,39 @@ on average. Small models lose much more (Kev 0.8B 16, Laya typed 8.5). Sentiment
 French task for every model. Its tweets aren't translations of the English ones, so part of that
 gap comes from the dataset itself.
 
+### Use cases
+
+Measured so far on Jev and Clef-flash (Ollama, local GPU) only, for all five classifiers.
+
+- **App sets**: both models route the hand-written EN/FR sets well and the same in both
+  languages. Jev scores 94–100 on triage, grounding and the PII gate, and 89 / 92 on moderation.
+  Clef-flash is 2–6 points behind, except moderation in French (77.8 against 86.1 in English).
+  Escalation (legal threats, churn) is 97–100 for both.
+- **Toxicity** is close to solved for Jev (97.0 / 96.5). Clef-flash is good in French (97.5) but
+  weaker in English (84.5).
+- **MEMERAG faithfulness** is the hardest task: Jev 68 / 74.5, Clef-flash 60 / 59. Its "Not
+  Supported" sentences are often subtle reasoning errors, unlike the invented or contradicted
+  claims in the app set.
+- **PII**: Jev 85.5 / 73.8 on the Gretel gate, Clef-flash 76 / 65. The FR set is smaller and has
+  fewer clean documents.
+- **ai4privacy PII** is low for both (Jev 60.5 / 63.5, Clef-flash 62 / 65.5), mostly from
+  definitions that don't match. ai4privacy tags a lone first name as PII; the gate only counts a
+  full name or a date of birth (98 of Jev's identity misses). Many national-ID spans are bare digit
+  strings with no context. Its "no PII" rows often hold coordinates, crypto wallets or company
+  names. Read it as a measure of how far the gate's definition of PII is from ai4privacy's, not as
+  a ceiling.
+- **Harmful requests (PolyGuard, parallel EN/FR)**: Jev 88.5 / 85.5, Clef-flash 83.5 / 80.5, a
+  3-point French drop for both. Neither refused any of the 14 benign-but-sensitive app requests
+  (100 / 100).
+- **Tickets** (35–38%, against 17% chance) mostly shows the noise in this synthetic dataset's
+  queue labels, not the models' limits. The app triage set, labeled against the classifier's own
+  queues, is 89–94. Use it only to compare models.
+- **Latency**: Jev answers every use-case request in about 220–230 ms (p50, over the internet).
+  Clef-flash takes 300–730 ms locally, except request safety: its 8 questions put it at a 1.3 s p50,
+  over this benchmark's 1 s "slow" line. In `main.ts` it runs in parallel with the other round-1
+  checks, so it sets that round's wait on Clef-flash. Merging categories, or dropping the severity
+  score, would bring it down.
+
 ### Cold start
 
 Laya is ready in 18–26 s, Clef-flash in 57 s, Nimble in 76 s, Kev 0.8B in 91 s, Kev 4B in

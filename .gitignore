@@ -2,3 +2,6 @@
 .env
 dist/
 bench/logs/
+
+# ai4privacy forbids redistribution: sampled locally by bench/datasets/prepare.py, never committed
+bench/datasets/public/pii-ai4privacy.jsonl

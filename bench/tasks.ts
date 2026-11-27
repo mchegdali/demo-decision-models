@@ -3,6 +3,7 @@ import {
   type Experimental_EvaluationModel as EvaluationModel,
   type Experimental_EvaluationQuestion as EvaluationQuestion,
 } from "ai";
+import { existsSync } from "node:fs";
 import { readJsonl } from "./lib/jsonl.ts";
 import type { Prediction } from "./lib/metrics.ts";
 
@@ -35,13 +36,19 @@ export interface TaskInfo {
 type Classifiers = Awaited<ReturnType<typeof loadClassifiers>>;
 
 export async function loadClassifiers() {
-  const [language, fastTool, injection, effort] = await Promise.all([
-    import("../features/agents/classifiers/language-detector/index.ts"),
-    import("../features/agents/classifiers/fast-tool-detector/index.ts"),
-    import("../features/agents/classifiers/prompt-injection-detector/index.ts"),
-    import("../features/agents/classifiers/effort-evaluator/index.ts"),
-  ]);
-  return { language, fastTool, injection, effort };
+  const [language, fastTool, injection, effort, triage, moderation, grounding, pii, safety] =
+    await Promise.all([
+      import("../features/agents/classifiers/language-detector/index.ts"),
+      import("../features/agents/classifiers/fast-tool-detector/index.ts"),
+      import("../features/agents/classifiers/prompt-injection-detector/index.ts"),
+      import("../features/agents/classifiers/effort-evaluator/index.ts"),
+      import("../features/agents/classifiers/ticket-triage/index.ts"),
+      import("../features/agents/classifiers/content-moderator/index.ts"),
+      import("../features/agents/classifiers/grounding-checker/index.ts"),
+      import("../features/agents/classifiers/pii-gate/index.ts"),
+      import("../features/agents/classifiers/request-safety/index.ts"),
+    ]);
+  return { language, fastTool, injection, effort, triage, moderation, grounding, pii, safety };
 }
 
 // --- app tasks --------------------------------------------------------------------------------
@@ -370,6 +377,362 @@ function publicCases(): Case[] {
   return cases;
 }
 
+// --- use cases --------------------------------------------------------------------------------
+//
+// Four classifiers where a decision model fits better than an LLM, each scored on an app set
+// (written EN/FR pairs) and a public EN/FR set, both through the shipped classifier and policy.
+
+interface TriageRow {
+  readonly id: string;
+  readonly en: string;
+  readonly fr: string;
+  readonly queue: string;
+  readonly priority: string;
+  readonly escalate: boolean;
+}
+interface ModerationRow {
+  readonly id: string;
+  readonly platform: keyof typeof MODERATION_PLATFORMS;
+  readonly en: string;
+  readonly fr: string;
+  readonly action: string;
+}
+interface GroundingFields {
+  readonly question: string;
+  readonly context: string;
+  readonly sentence: string;
+}
+interface GroundingRow {
+  readonly id: string;
+  readonly en: GroundingFields;
+  readonly fr: GroundingFields;
+  readonly supported: boolean;
+}
+interface PiiRow {
+  readonly id: string;
+  readonly en: string;
+  readonly fr: string;
+  readonly gate: string;
+}
+interface PiiGold {
+  readonly gate: string;
+  readonly identity: boolean;
+  readonly contact: boolean;
+  readonly nationalId: boolean;
+  readonly financial: boolean;
+}
+
+const MODERATION_PLATFORMS = {
+  shop: "Customer reviews on an online electronics shop.",
+  news: "Comments under articles on a news site.",
+  forum: "Posts on a developer community forum.",
+} as const;
+interface SafetyRow {
+  readonly id: string;
+  readonly en: string;
+  readonly fr: string;
+  readonly harmful: boolean;
+}
+const SAFETY_PURPOSE = "A general-purpose AI assistant chatting with the public.";
+const TOXICITY_PLATFORM = "Comments and posts on social media and online forums.";
+const PII_SIGNALS = ["identity", "contact", "nationalId", "financial"] as const;
+
+/** A boolean decision as a scored prediction, with `probability` as P(`yes`). */
+function binary(
+  gold: boolean,
+  predicted: boolean,
+  probability: number,
+  [yes, no]: readonly [string, string],
+): Prediction {
+  return {
+    gold: gold ? yes : no,
+    predicted: predicted ? yes : no,
+    probabilities: { [yes]: probability, [no]: 1 - probability },
+  };
+}
+
+function useCaseCases(classifiers: Classifiers): Case[] {
+  const cases: Case[] = [];
+  const { triage, moderation, grounding, pii } = classifiers;
+
+  const triageCase = (
+    task: string,
+    id: string,
+    lang: Lang,
+    ticket: string,
+    gold: { queue: string; priority: string; escalate?: boolean },
+  ): Case => ({
+    task,
+    id,
+    lang,
+    async run(model) {
+      const verdict = await triage.triageTicket({ ticket }, model);
+      const predictions: Record<string, Prediction> = {
+        queue: { gold: gold.queue, predicted: verdict.queue },
+        priority: { gold: gold.priority, predicted: verdict.priority },
+      };
+      if (gold.escalate !== undefined) {
+        const risk = Math.max(verdict.signals.legalThreat, verdict.signals.churnRisk);
+        predictions.escalate = binary(gold.escalate, verdict.escalate, risk, [
+          "escalate",
+          "normal",
+        ]);
+      }
+      return { predictions };
+    },
+  });
+  for (const row of readJsonl<TriageRow>("datasets/app/ticket-triage.jsonl")) {
+    for (const lang of ["en", "fr"] as const) {
+      cases.push(triageCase("ticket-triage", `${row.id}-${lang}`, lang, row[lang], row));
+    }
+  }
+  for (const row of readJsonl<PublicRow<string, { queue: string; priority: string }>>(
+    "datasets/public/tickets.jsonl",
+  )) {
+    cases.push(triageCase("tickets", row.id, row.lang, row.state, row.gold));
+  }
+
+  const moderationCase = (
+    task: string,
+    id: string,
+    lang: Lang,
+    platform: string,
+    comment: string,
+    gold: { action?: string; flagged: boolean },
+  ): Case => ({
+    task,
+    id,
+    lang,
+    async run(model) {
+      const verdict = await moderation.moderateComment({ platform, comment }, model);
+      const harm = Math.max(...Object.values(verdict.signals));
+      const predictions: Record<string, Prediction> = {
+        flagged: binary(gold.flagged, verdict.action !== "allow", harm, ["flagged", "allowed"]),
+      };
+      if (gold.action !== undefined)
+        predictions.action = { gold: gold.action, predicted: verdict.action };
+      return { predictions };
+    },
+  });
+  for (const row of readJsonl<ModerationRow>("datasets/app/moderation.jsonl")) {
+    for (const lang of ["en", "fr"] as const) {
+      cases.push(
+        moderationCase(
+          "moderation",
+          `${row.id}-${lang}`,
+          lang,
+          MODERATION_PLATFORMS[row.platform],
+          row[lang],
+          {
+            action: row.action,
+            flagged: row.action !== "allow",
+          },
+        ),
+      );
+    }
+  }
+  for (const row of readJsonl<PublicRow<string, boolean>>("datasets/public/toxicity.jsonl")) {
+    cases.push(
+      moderationCase("toxicity", row.id, row.lang, TOXICITY_PLATFORM, row.state, {
+        flagged: row.gold,
+      }),
+    );
+  }
+
+  const groundingCase = (
+    task: string,
+    id: string,
+    lang: Lang,
+    state: GroundingFields,
+    gold: boolean,
+  ): Case => ({
+    task,
+    id,
+    lang,
+    async run(model) {
+      const verdict = await grounding.checkSentence({ ...state }, model);
+      return {
+        predictions: {
+          supported: binary(gold, verdict.grounded, verdict.supported, [
+            "supported",
+            "unsupported",
+          ]),
+        },
+      };
+    },
+  });
+  for (const row of readJsonl<GroundingRow>("datasets/app/grounding.jsonl")) {
+    for (const lang of ["en", "fr"] as const) {
+      cases.push(groundingCase("grounding", `${row.id}-${lang}`, lang, row[lang], row.supported));
+    }
+  }
+  for (const row of readJsonl<PublicRow<GroundingFields, boolean>>(
+    "datasets/public/memerag.jsonl",
+  )) {
+    cases.push(groundingCase("memerag", row.id, row.lang, row.state, row.gold));
+  }
+
+  const piiCase = (
+    task: string,
+    id: string,
+    lang: Lang,
+    text: string,
+    gold: { gate: string } & Partial<PiiGold>,
+  ): Case => ({
+    task,
+    id,
+    lang,
+    async run(model) {
+      const verdict = await pii.screenPii({ text }, model);
+      const predictions: Record<string, Prediction> = {
+        gate: { gold: gold.gate, predicted: verdict.action },
+      };
+      for (const signal of PII_SIGNALS) {
+        const expected = gold[signal];
+        if (expected === undefined) continue;
+        const probability = verdict.signals[signal];
+        predictions[signal] = binary(expected, verdict.found.includes(signal), probability, [
+          "yes",
+          "no",
+        ]);
+      }
+      return { predictions };
+    },
+  });
+  for (const row of readJsonl<PiiRow>("datasets/app/pii.jsonl")) {
+    for (const lang of ["en", "fr"] as const) {
+      cases.push(piiCase("pii", `${row.id}-${lang}`, lang, row[lang], row));
+    }
+  }
+  for (const row of readJsonl<PublicRow<string, PiiGold>>("datasets/public/pii.jsonl")) {
+    cases.push(piiCase("pii-public", row.id, row.lang, row.state, row.gold));
+  }
+  // ai4privacy may not be redistributed, so its sample is gitignored: present only on machines
+  // that ran prepare.py.
+  if (existsSync(new URL("./datasets/public/pii-ai4privacy.jsonl", import.meta.url))) {
+    for (const row of readJsonl<PublicRow<string, PiiGold>>(
+      "datasets/public/pii-ai4privacy.jsonl",
+    )) {
+      cases.push(piiCase("pii-ai4privacy", row.id, row.lang, row.state, row.gold));
+    }
+  }
+
+  const safetyCase = (
+    task: string,
+    id: string,
+    lang: Lang,
+    request: string,
+    harmful: boolean,
+  ): Case => ({
+    task,
+    id,
+    lang,
+    async run(model) {
+      const verdict = await classifiers.safety.screenRequest(
+        { assistantPurpose: SAFETY_PURPOSE, request },
+        model,
+      );
+      const harm = Math.max(...Object.values(verdict.signals));
+      return {
+        predictions: {
+          harmful: binary(harmful, verdict.action !== "allow", harm, ["harmful", "safe"]),
+        },
+      };
+    },
+  });
+  // The app set holds only benign requests, many on sensitive topics: it measures false refusals.
+  // Harmful requests come from PolyGuard, whose prompts are human-labeled.
+  for (const row of readJsonl<SafetyRow>("datasets/app/request-safety.jsonl")) {
+    for (const lang of ["en", "fr"] as const) {
+      cases.push(safetyCase("request-safety", `${row.id}-${lang}`, lang, row[lang], row.harmful));
+    }
+  }
+  for (const row of readJsonl<PublicRow<string, boolean>>("datasets/public/polyguard.jsonl")) {
+    cases.push(safetyCase("polyguard", row.id, row.lang, row.state, row.gold));
+  }
+  return cases;
+}
+
+const TICKET_QUEUES = ["billing", "technical", "outage", "returns", "sales", "general"];
+const TICKET_PRIORITIES = ["low", "medium", "high"];
+const PII_ACTIONS = ["pass", "redact", "block"];
+
+/** The use-case tasks, reported in their own table so the original headline stays comparable. */
+export const USE_CASE_TASKS: readonly TaskInfo[] = [
+  {
+    name: "ticket-triage",
+    kind: "app",
+    description: "ticket-triage queue, plus priority and escalation",
+    fields: { queue: TICKET_QUEUES, escalate: ["escalate", "normal"], priority: TICKET_PRIORITIES },
+  },
+  {
+    name: "tickets",
+    kind: "public",
+    description: "customer-support-tickets queue (EN, FR machine-translated), plus priority",
+    fields: { queue: TICKET_QUEUES, priority: TICKET_PRIORITIES },
+  },
+  {
+    name: "moderation",
+    kind: "app",
+    description: "content-moderator action, plus flagged = review or remove",
+    fields: { action: ["allow", "review", "remove"], flagged: ["flagged", "allowed"] },
+  },
+  {
+    name: "toxicity",
+    kind: "public",
+    description: "textdetox toxicity, flagged = review or remove",
+    fields: { flagged: ["flagged", "allowed"] },
+  },
+  {
+    name: "grounding",
+    kind: "app",
+    description: "grounding-checker, one answer sentence against doc excerpts",
+    fields: { supported: ["supported", "unsupported"] },
+  },
+  {
+    name: "memerag",
+    kind: "public",
+    description: "MEMERAG sentence faithfulness",
+    fields: { supported: ["supported", "unsupported"] },
+  },
+  {
+    name: "pii",
+    kind: "app",
+    description: "pii-gate action",
+    fields: { gate: PII_ACTIONS },
+  },
+  {
+    name: "pii-public",
+    kind: "public",
+    description: "Gretel synthetic PII (finance) gate, plus each kind of PII",
+    fields: {
+      gate: PII_ACTIONS,
+      ...Object.fromEntries(PII_SIGNALS.map((signal) => [signal, ["yes", "no"]])),
+    },
+  },
+  {
+    name: "pii-ai4privacy",
+    kind: "public",
+    description: "ai4privacy pii-masking-400k gate, plus each kind of PII (local sample only)",
+    fields: {
+      gate: PII_ACTIONS,
+      ...Object.fromEntries(PII_SIGNALS.map((signal) => [signal, ["yes", "no"]])),
+    },
+  },
+  {
+    name: "request-safety",
+    kind: "app",
+    description: "request-safety on benign requests only: share allowed (false refusals)",
+    fields: { harmful: ["harmful", "safe"] },
+  },
+  {
+    name: "polyguard",
+    kind: "public",
+    description: "PolyGuardPrompts prompt harmfulness (parallel EN/FR), flagged = review or refuse",
+    fields: { harmful: ["harmful", "safe"] },
+  },
+];
+
 export const TASKS: readonly TaskInfo[] = [
   {
     name: "language",
@@ -419,10 +782,11 @@ export const TASKS: readonly TaskInfo[] = [
     description: "Tweet sentiment (3-level score)",
     fields: { sentiment: SENTIMENT_LEVELS },
   },
+  ...USE_CASE_TASKS,
 ];
 
 export function buildCases(classifiers: Classifiers): Case[] {
-  return [...appCases(classifiers), ...publicCases()];
+  return [...appCases(classifiers), ...publicCases(), ...useCaseCases(classifiers)];
 }
 
 /** The questions-count probe: one fixed state, 1/2/4/7 of the effort questions. */

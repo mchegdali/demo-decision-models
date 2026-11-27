@@ -153,7 +153,16 @@ out.push(`- Agreement over every field of every item: ${pct(mean(allFields.map(N
 
 // --- items whose correctness changed ------------------------------------------------------------
 
-const APP_TASKS = new Set(["language", "fast-path", "injection"]);
+const APP_TASKS = new Set([
+  "request-safety",
+  "language",
+  "fast-path",
+  "injection",
+  "ticket-triage",
+  "moderation",
+  "grounding",
+  "pii",
+]);
 const flips = pairs.flatMap((p) => {
   if (p.base.task === "effort") return [];
   return Object.keys(p.base.predictions!).flatMap((name) => {

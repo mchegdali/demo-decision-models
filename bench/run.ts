@@ -6,12 +6,16 @@
  *   node bench/run.ts --label clef-flash-ollama-gpu --base-url http://127.0.0.1:11434/v1 \
  *     --model-id clef-flash:9b-q8_0 --device gpu --container ollama [--limit 100] [--tasks massive,xnli]
  *
+ * --merge (with --tasks) adds the listed tasks to an existing results/<label>.json instead of
+ * replacing it: their old cases are swapped for the new ones, and everything else (other tasks,
+ * the questions-count probe, memory, cold start) is kept. Use it to add tasks to a past run.
+ *
  * --api-key-env names an environment variable holding the key (e.g. TYPESAFE_AI_API_KEY for Jev).
  * --cold-start-ms / --baseline-vram-mib are measured by bench/containers.ps1 before this starts.
  * --ollama-url (an Ollama root, set by bench/pod/run.sh on RunPod) reads memory from its /api/ps
  * instead of the local GPU and container.
  */
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { parseArgs } from "node:util";
 import { experimental_evaluate as evaluate } from "ai";
@@ -35,6 +39,7 @@ const { values: args } = parseArgs({
     "baseline-vram-mib": { type: "string" },
     "ollama-url": { type: "string" },
     notes: { type: "string" },
+    merge: { type: "boolean", default: false },
   },
 });
 
@@ -71,11 +76,13 @@ function rank(id: string): string {
     .digest("hex");
 }
 
+const wanted = args.tasks ? new Set(args.tasks.split(",")) : undefined;
+if (args.merge && !wanted) throw new Error("--merge needs --tasks");
+const out = new URL(`./results/${label}.json`, import.meta.url);
+const previous = args.merge ? JSON.parse(readFileSync(out, "utf8")) : undefined;
+
 let cases = buildCases(await loadClassifiers());
-if (args.tasks) {
-  const wanted = new Set(args.tasks.split(","));
-  cases = cases.filter((c) => wanted.has(c.task));
-}
+if (wanted) cases = cases.filter((c) => wanted.has(c.task));
 const limit = optionalNumber(args.limit);
 if (limit !== undefined) {
   const groups = new Map<string, typeof cases>();
@@ -134,6 +141,31 @@ for (const [index, c] of cases.entries()) {
   }
 }
 
+mkdirSync(new URL("./results/", import.meta.url), { recursive: true });
+if (previous) {
+  await sampler.stop();
+  const merged = {
+    ...previous,
+    run: {
+      ...previous.run,
+      merges: [
+        ...(previous.run.merges ?? []),
+        {
+          tasks: [...wanted!],
+          startedAt,
+          wallSeconds: (performance.now() - started) / 1000,
+          limit,
+        },
+      ],
+    },
+    tasks: TASKS,
+    cases: [...previous.cases.filter((c: CaseRecord) => !wanted!.has(c.task)), ...records],
+  };
+  writeFileSync(out, JSON.stringify(merged, null, 1));
+  console.log(`[${label}] merged ${records.length} cases into ${out.pathname}`);
+  process.exit(0);
+}
+
 // Latency vs number of questions; repetition `rep` uses the same state for every count.
 const reps = Number(args["scaling-reps"]);
 const scaling: Record<string, Call[]> = {};
@@ -169,7 +201,5 @@ const result = {
   scaling,
 };
 
-mkdirSync(new URL("./results/", import.meta.url), { recursive: true });
-const out = new URL(`./results/${label}.json`, import.meta.url);
 writeFileSync(out, JSON.stringify(result, null, 1));
 console.log(`[${label}] wrote ${out.pathname}`);

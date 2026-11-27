@@ -14,7 +14,7 @@ import {
   type Prediction,
   type QualitySummary,
 } from "./lib/metrics.ts";
-import type { TaskInfo } from "./tasks.ts";
+import { USE_CASE_TASKS, type TaskInfo } from "./tasks.ts";
 import type { Call } from "./lib/timed-fetch.ts";
 
 /** "Slow" thresholds agreed for this benchmark (see the Method section). */
@@ -135,8 +135,14 @@ interface RunSummary {
   readonly vramDeltaMiB: number | undefined;
 }
 
+/**
+ * The use-case tasks were added after most runs; they are reported in their own section and
+ * kept out of the summary's latency, so adding them to a run doesn't move its headline numbers.
+ */
+const USE_CASES = new Set(USE_CASE_TASKS.map((task) => task.name));
+
 function summarizeRun(result: RunResult): RunSummary {
-  const calls = okCalls(result.cases);
+  const calls = okCalls(result.cases.filter((c) => !USE_CASES.has(c.task)));
   const lat = summarizeLatency(calls.map((call) => call.ms));
   const seconds = calls.reduce((sum, call) => sum + call.ms, 0) / 1000;
   const withTokens = calls.filter((call) => call.inputTokens !== undefined);
@@ -383,6 +389,89 @@ ${table(
     ];
   }),
 )}`);
+
+const useCaseRuns = summaries.filter((s) => s.result.cases.some((c) => USE_CASES.has(c.task)));
+if (useCaseRuns.length > 0) {
+  const accuracy = (r: RunResult, task: string, lang: string, field?: string) =>
+    pct(quality(r, task, lang, field)?.accuracy);
+  const pooled = (
+    r: RunResult,
+    task: string,
+    pick: (q: QualitySummary) => number | undefined,
+    field?: string,
+  ) => {
+    const values = ["en", "fr"]
+      .map((lang) => quality(r, task, lang, field))
+      .map((q) => (q ? pick(q) : undefined))
+      .filter((value): value is number => value !== undefined);
+    return values.length === 2 ? mean(values) : undefined;
+  };
+  sections.push(`## Use cases
+
+Five classifiers where a decision model fits better than an LLM (see Method), each scored on an
+app set of EN/FR translation pairs and on public sets. Accuracy (%) of the headline field per
+language: *ticket-triage* / *tickets* queue, *moderation* action (allow / review / remove),
+*toxicity* flagged, *grounding* / *memerag* sentence supported, *pii* / *pii-public* /
+*pii-ai4privacy* gate (pass / redact / block), *request-safety* / *polyguard* harmful (flagged =
+review or refuse). *request-safety* holds benign requests only, so it is the share not refused.
+*tickets* FR is a machine translation of the EN items, and *polyguard* FR a human-verified one;
+*toxicity*, *memerag* and the PII sets are native in each language, so their EN−FR gap isn't
+like-for-like. *pii-ai4privacy* is sampled locally (not redistributable), so runs from machines
+without it show –. These tasks are not part of the summary's accuracy or latency.
+
+${table(
+  ["Run", ...USE_CASE_TASKS.flatMap((task) => [`${task.name} EN`, "FR"])],
+  useCaseRuns.map((s) => [
+    `\`${s.result.run.label}\``,
+    ...USE_CASE_TASKS.flatMap((task) => [
+      accuracy(s.result, task.name, "en"),
+      accuracy(s.result, task.name, "fr"),
+    ]),
+  ]),
+)}
+
+### Secondary fields, calibration and latency
+
+Accuracy (%) averaged over EN and FR. *PII kinds* is the macro-F1 (%) over the four kinds of PII
+the public set labels (identity, contact, national id, financial). ECE is the calibration error of
+the binary decisions (toxicity, MEMERAG, PolyGuard, ticket escalation). p50 is the request latency (ms);
+grounding sends one request per sentence.
+
+${table(
+  [
+    "Run",
+    "Triage escalate",
+    "Triage priority",
+    "Tickets priority",
+    "Moderation flagged",
+    "PII kinds F1",
+    "ECE",
+    ...USE_CASE_TASKS.map((task) => `${task.name} p50`),
+  ],
+  useCaseRuns.map((s) => {
+    const r = s.result;
+    const kinds = ["identity", "contact", "nationalId", "financial"]
+      .map((field) => pooled(r, "pii-public", (q) => q.macroF1, field))
+      .filter((value): value is number => value !== undefined);
+    const eces = [
+      pooled(r, "toxicity", (q) => q.ece),
+      pooled(r, "memerag", (q) => q.ece),
+      pooled(r, "polyguard", (q) => q.ece),
+      pooled(r, "ticket-triage", (q) => q.ece, "escalate"),
+    ].filter((value): value is number => value !== undefined);
+    return [
+      `\`${r.run.label}\``,
+      pct(pooled(r, "ticket-triage", (q) => q.accuracy, "escalate")),
+      pct(pooled(r, "ticket-triage", (q) => q.accuracy, "priority")),
+      pct(pooled(r, "tickets", (q) => q.accuracy, "priority")),
+      pct(pooled(r, "moderation", (q) => q.accuracy, "flagged")),
+      pct(kinds.length === 4 ? mean(kinds) : undefined),
+      num(eces.length === 4 ? mean(eces) : undefined),
+      ...USE_CASE_TASKS.map((task) => ms(latency(r.cases.filter((c) => c.task === task.name)).p50)),
+    ];
+  }),
+)}`);
+}
 
 const LATENCY_TASKS = [
   "language",

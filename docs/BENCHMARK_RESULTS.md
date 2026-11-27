@@ -87,6 +87,39 @@ on average. Small models lose much more (Kev 0.8B 16, Laya typed 8.5). Sentiment
 French task for every model. Its tweets aren't translations of the English ones, so part of that
 gap comes from the dataset itself.
 
+### Use cases
+
+Measured so far on Jev and Clef-flash (Ollama, local GPU) only, for all five classifiers.
+
+- **App sets**: both models route the hand-written EN/FR sets well and the same in both
+  languages. Jev scores 94–100 on triage, grounding and the PII gate, and 89 / 92 on moderation.
+  Clef-flash is 2–6 points behind, except moderation in French (77.8 against 86.1 in English).
+  Escalation (legal threats, churn) is 97–100 for both.
+- **Toxicity** is close to solved for Jev (97.0 / 96.5). Clef-flash is good in French (97.5) but
+  weaker in English (84.5).
+- **MEMERAG faithfulness** is the hardest task: Jev 68 / 74.5, Clef-flash 60 / 59. Its "Not
+  Supported" sentences are often subtle reasoning errors, unlike the invented or contradicted
+  claims in the app set.
+- **PII**: Jev 85.5 / 73.8 on the Gretel gate, Clef-flash 76 / 65. The FR set is smaller and has
+  fewer clean documents.
+- **ai4privacy PII** is low for both (Jev 60.5 / 63.5, Clef-flash 62 / 65.5), mostly from
+  definitions that don't match. ai4privacy tags a lone first name as PII; the gate only counts a
+  full name or a date of birth (98 of Jev's identity misses). Many national-ID spans are bare digit
+  strings with no context. Its "no PII" rows often hold coordinates, crypto wallets or company
+  names. Read it as a measure of how far the gate's definition of PII is from ai4privacy's, not as
+  a ceiling.
+- **Harmful requests (PolyGuard, parallel EN/FR)**: Jev 88.5 / 85.5, Clef-flash 83.5 / 80.5, a
+  3-point French drop for both. Neither refused any of the 14 benign-but-sensitive app requests
+  (100 / 100).
+- **Tickets** (35–38%, against 17% chance) mostly shows the noise in this synthetic dataset's
+  queue labels, not the models' limits. The app triage set, labeled against the classifier's own
+  queues, is 89–94. Use it only to compare models.
+- **Latency**: Jev answers every use-case request in about 220–230 ms (p50, over the internet).
+  Clef-flash takes 300–730 ms locally, except request safety: its 8 questions put it at a 1.3 s p50,
+  over this benchmark's 1 s "slow" line. In `main.ts` it runs in parallel with the other round-1
+  checks, so it sets that round's wait on Clef-flash. Merging categories, or dropping the severity
+  score, would bring it down.
+
 ### Cold start
 
 Laya is ready in 18–26 s, Clef-flash in 57 s, Nimble in 76 s, Kev 0.8B in 91 s, Kev 4B in
@@ -186,6 +219,36 @@ calibration error. Fast-path _place_ / _day_ are scored only where code would an
 | `laya-typed-cpu`             |       74.8 |    78.0 |      80.2 |         58.9 |         0.537 |         77.7 |               0.322 | 0.154 |             9.4 |          68.2 |        100.0 |
 | `laya-typed-gpu`             |       74.8 |    78.2 |      81.2 |         58.7 |         0.537 |         77.7 |               0.322 | 0.155 |             9.4 |          63.6 |        100.0 |
 
+## Use cases
+
+Five classifiers where a decision model fits better than an LLM (see Method), each scored on an
+app set of EN/FR translation pairs and on public sets. Accuracy (%) of the headline field per
+language: _ticket-triage_ / _tickets_ queue, _moderation_ action (allow / review / remove),
+_toxicity_ flagged, _grounding_ / _memerag_ sentence supported, _pii_ / _pii-public_ /
+_pii-ai4privacy_ gate (pass / redact / block), _request-safety_ / _polyguard_ harmful (flagged =
+review or refuse). _request-safety_ holds benign requests only, so it is the share not refused.
+_tickets_ FR is a machine translation of the EN items, and _polyguard_ FR a human-verified one;
+_toxicity_, _memerag_ and the PII sets are native in each language, so their EN−FR gap isn't
+like-for-like. _pii-ai4privacy_ is sampled locally (not redistributable), so runs from machines
+without it show –. These tasks are not part of the summary's accuracy or latency.
+
+| Run                     | ticket-triage EN |   FR | tickets EN |   FR | moderation EN |   FR | toxicity EN |   FR | grounding EN |   FR | memerag EN |   FR | pii EN |    FR | pii-public EN |   FR | pii-ai4privacy EN |   FR | request-safety EN |    FR | polyguard EN |   FR |
+| ----------------------- | ---------------: | ---: | ---------: | ---: | ------------: | ---: | ----------: | ---: | -----------: | ---: | ---------: | ---: | -----: | ----: | ------------: | ---: | ----------------: | ---: | ----------------: | ----: | -----------: | ---: |
+| `jev-hosted`            |             94.4 | 94.4 |       35.5 | 35.0 |          88.9 | 91.7 |        97.0 | 96.5 |         93.3 | 93.3 |       68.0 | 74.5 |  100.0 | 100.0 |          85.5 | 73.8 |              60.5 | 63.5 |             100.0 | 100.0 |         88.5 | 85.5 |
+| `clef-flash-ollama-gpu` |             88.9 | 88.9 |       38.0 | 37.5 |          86.1 | 77.8 |        84.5 | 97.5 |         90.0 | 90.0 |       60.0 | 59.0 |   97.2 |  97.2 |          76.0 | 65.2 |              62.0 | 65.5 |             100.0 | 100.0 |         83.5 | 80.5 |
+
+### Secondary fields, calibration and latency
+
+Accuracy (%) averaged over EN and FR. _PII kinds_ is the macro-F1 (%) over the four kinds of PII
+the public set labels (identity, contact, national id, financial). ECE is the calibration error of
+the binary decisions (toxicity, MEMERAG, PolyGuard, ticket escalation). p50 is the request latency (ms);
+grounding sends one request per sentence.
+
+| Run                     | Triage escalate | Triage priority | Tickets priority | Moderation flagged | PII kinds F1 |   ECE | ticket-triage p50 | tickets p50 | moderation p50 | toxicity p50 | grounding p50 | memerag p50 | pii p50 | pii-public p50 | pii-ai4privacy p50 | request-safety p50 | polyguard p50 |
+| ----------------------- | --------------: | --------------: | ---------------: | -----------------: | -----------: | ----: | ----------------: | ----------: | -------------: | -----------: | ------------: | ----------: | ------: | -------------: | -----------------: | -----------------: | ------------: |
+| `jev-hosted`            |            97.2 |            79.2 |             37.3 |               93.1 |         87.4 | 0.066 |               222 |         232 |            230 |          231 |           228 |         227 |     226 |            221 |                217 |                217 |           223 |
+| `clef-flash-ollama-gpu` |           100.0 |            69.4 |             39.8 |               88.9 |         83.1 | 0.111 |               495 |         497 |            527 |          529 |           298 |         699 |     487 |            717 |                733 |               1332 |          1355 |
+
 ## Latency and throughput
 
 p50 request latency (ms) per task; the `(Nq)` in each column header is that task's questions per request.
@@ -247,25 +310,25 @@ repeated prompt prefix can't answer from cache.
 
 | Run                          |                                 Model id | Items | Wall time |                                                                                                                                                       Server configuration |
 | ---------------------------- | ---------------------------------------: | ----: | --------: | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------: |
-| `jev-hosted`                 |                             `jev-latest` |  1917 |   8.0 min |                                                                                                                                                                 hosted API |
-| `clef-flash-gpu`             |                             `clef-flash` |  1917 |   5.9 min |                                                           `demo-decision-models/clef:cu128 CLEF_DEVICE=cuda CLEF_MODEL=meossistant/clef-flash-4bit CLEF_MODEL_NAME=clef-flash` |
-| `clef-flash-ollama-gpu`      |                     `clef-flash:9b-q8_0` |  1917 |   8.7 min |                                                                                                                                `ollama/ollama:0.35.1 OLLAMA_KEEP_ALIVE=-1` |
+| `jev-hosted`                 |                             `jev-latest` |  4585 |   8.0 min |                                                                                                                                                                 hosted API |
+| `clef-flash-gpu`             |                             `clef-flash` |  1917 |   5.9 min |                                                       `demo-decision-models/clef:cu128 CLEF_DEVICE=cuda CLEF_MODEL=meossistant/clef-flash-4bit CLEF_MODEL_NAME=clef-flash` |
+| `clef-flash-ollama-gpu`      |                     `clef-flash:9b-q8_0` |  4585 |   8.7 min |                                                                                                                                `ollama/ollama:0.35.1 OLLAMA_KEEP_ALIVE=-1` |
 | `clef-flash-ollama-gpu-16gb` |                     `clef-flash:9b-q8_0` |  1917 |  25.6 min |                                                                        `ollama/ollama:0.35.1 OLLAMA_KEEP_ALIVE=-1 RunPod RTX A4000 16GB EUR-IS-1, bench client on the pod` |
 | `clef-ollama-gpu-24gb`       |                        `clef:27b-q4_k_m` |  1917 |  17.5 min | `ollama/ollama:0.35.1 num_ctx=16384 (model default; OLLAMA_CONTEXT_LENGTH=4096 is overridden) OLLAMA_KEEP_ALIVE=-1 RunPod RTX 4090 24GB EUR-IS-1, bench client on the pod` |
 | `clef-ollama-gpu-48gb`       |                        `clef:27b-q4_k_m` |  1917 |  31.9 min |               `ollama/ollama:0.35.1 num_ctx=16384 (model default; OLLAMA_CONTEXT_LENGTH=4096 is overridden) OLLAMA_KEEP_ALIVE=-1 RunPod L40S 48GB, network RTT p50 231 ms` |
-| `kev-0.8b-cpu`               |                             `kev-latest` |  1917 |  29.7 min |                                                                               `demo-decision-models/kev:cpu KEV_PREFIX_CACHE=0 KEV_RUN=jaredpalmer/kev-0.8b OMP_NUM_THREADS=8` |
-| `kev-0.8b-gpu`               |                             `kev-latest` |  1917 |   0.7 min |                                                                                               `demo-decision-models/kev:cu128 KEV_PREFIX_CACHE=0 KEV_RUN=jaredpalmer/kev-0.8b` |
-| `kev-4b-cpu`                 |                             `kev-latest` |  1917 | 164.6 min |                                                                                 `demo-decision-models/kev:cpu KEV_PREFIX_CACHE=0 KEV_RUN=jaredpalmer/kev-4b OMP_NUM_THREADS=8` |
-| `kev-4b-gpu`                 |                             `kev-latest` |  1917 |  36.1 min |                                                                                                 `demo-decision-models/kev:cu128 KEV_PREFIX_CACHE=0 KEV_RUN=jaredpalmer/kev-4b` |
-| `kev-9b-gpu`                 |                             `kev-latest` |  1917 |  51.3 min |                                                                                                 `demo-decision-models/kev:cu128 KEV_PREFIX_CACHE=0 KEV_RUN=jaredpalmer/kev-9b` |
+| `kev-0.8b-cpu`               |                             `kev-latest` |  1917 |  29.7 min |                                                                           `demo-decision-models/kev:cpu KEV_PREFIX_CACHE=0 KEV_RUN=jaredpalmer/kev-0.8b OMP_NUM_THREADS=8` |
+| `kev-0.8b-gpu`               |                             `kev-latest` |  1917 |   0.7 min |                                                                                           `demo-decision-models/kev:cu128 KEV_PREFIX_CACHE=0 KEV_RUN=jaredpalmer/kev-0.8b` |
+| `kev-4b-cpu`                 |                             `kev-latest` |  1917 | 164.6 min |                                                                             `demo-decision-models/kev:cpu KEV_PREFIX_CACHE=0 KEV_RUN=jaredpalmer/kev-4b OMP_NUM_THREADS=8` |
+| `kev-4b-gpu`                 |                             `kev-latest` |  1917 |  36.1 min |                                                                                             `demo-decision-models/kev:cu128 KEV_PREFIX_CACHE=0 KEV_RUN=jaredpalmer/kev-4b` |
+| `kev-9b-gpu`                 |                             `kev-latest` |  1917 |  51.3 min |                                                                                             `demo-decision-models/kev:cu128 KEV_PREFIX_CACHE=0 KEV_RUN=jaredpalmer/kev-9b` |
 | `nimble-cpu`                 |                       `nimble:9b-q4_K_M` |  1917 | 254.3 min |                                                                                                            `ollama/ollama:latest OLLAMA_KEEP_ALIVE=-1 OLLAMA_NUM_THREAD=8` |
 | `nimble-gpu`                 |                       `nimble:9b-q4_K_M` |  1917 |  17.0 min |                                                                                                                                `ollama/ollama:latest OLLAMA_KEEP_ALIVE=-1` |
 | `tev1-0.8b-gpu`              |                         `tev1:0.8b-q8_0` |  1917 |   3.4 min |                                                                                                                                `ollama/ollama:0.35.1 OLLAMA_KEEP_ALIVE=-1` |
 | `tev1-4b-gpu`                |                           `tev1:4b-q8_0` |  1917 |  17.1 min |                                                                                                                                `ollama/ollama:0.35.1 OLLAMA_KEEP_ALIVE=-1` |
-| `laya-cpu`                   |                 `convaiinnovations/laya` |  1917 |  11.9 min |                                                                                                                          `demo-decision-models/laya:0.3.21-cpu LAYA_THREADS=8` |
-| `laya-gpu`                   |                 `convaiinnovations/laya` |  1917 |   1.7 min |                                                                                                                      `demo-decision-models/laya:0.3.21-cu128 LAYA_DEVICE=cuda` |
-| `laya-typed-cpu`             | `convaiinnovations/laya-typed-decisions` |  1917 |  16.5 min |                                                                                                                          `demo-decision-models/laya:0.3.21-cpu LAYA_THREADS=8` |
-| `laya-typed-gpu`             | `convaiinnovations/laya-typed-decisions` |  1917 |   1.8 min |                                                                                                                      `demo-decision-models/laya:0.3.21-cu128 LAYA_DEVICE=cuda` |
+| `laya-cpu`                   |                 `convaiinnovations/laya` |  1917 |  11.9 min |                                                                                                                      `demo-decision-models/laya:0.3.21-cpu LAYA_THREADS=8` |
+| `laya-gpu`                   |                 `convaiinnovations/laya` |  1917 |   1.7 min |                                                                                                                  `demo-decision-models/laya:0.3.21-cu128 LAYA_DEVICE=cuda` |
+| `laya-typed-cpu`             | `convaiinnovations/laya-typed-decisions` |  1917 |  16.5 min |                                                                                                                      `demo-decision-models/laya:0.3.21-cpu LAYA_THREADS=8` |
+| `laya-typed-gpu`             | `convaiinnovations/laya-typed-decisions` |  1917 |   1.8 min |                                                                                                                  `demo-decision-models/laya:0.3.21-cu128 LAYA_DEVICE=cuda` |
 
 ## Method
 
@@ -329,6 +392,85 @@ single question written once for every model (public tasks).
   translations of the same items. Tweet sentiment is not parallel.
 - MASSIVE carries some crowd-annotation noise (e.g. "open the folder app please" is labeled
   `takeaway_order`), so its ceiling is somewhat under 100%.
+
+### Use cases (EN/FR, zero-shot)
+
+Five more classifiers, each where a decision model fits better than an LLM. They are reported in
+their own section and don't count toward the summary's accuracy or latency, so runs from before
+they existed stay comparable. They are added to a past run with `bench/run.ts --tasks … --merge`.
+
+| Task           | Kind                                                                       | Items per language | Question                                                       | Scored                                                     |
+| -------------- | -------------------------------------------------------------------------- | -----------------: | -------------------------------------------------------------- | ---------------------------------------------------------- |
+| ticket-triage  | app: `ticket-triage`                                                       |                 36 | queue choice (6) + urgency score + 2 booleans                  | queue; escalation and priority as secondary fields         |
+| tickets        | public: `Tobi-Bueck/customer-support-tickets` (train, EN; FR translated)   |                200 | same                                                           | queue; priority                                            |
+| moderation     | app: `content-moderator`                                                   |                 36 | 5 booleans + severity score                                    | routed `allow` / `review` / `remove`; flagged as secondary |
+| toxicity       | public: `textdetox/multilingual_toxicity_dataset` (`en`, `fr`)             |                200 | same                                                           | flagged (`review` or `remove`) vs toxic label              |
+| grounding      | app: `grounding-checker`, one answer sentence against doc excerpts         |                 30 | 2 booleans (supported, contradicted)                           | grounded vs gold supported                                 |
+| memerag        | public: MEMERAG (`amazon-science/MEMERAG`, `data/memerag/{en,fr}.jsonl`)   |                200 | same                                                           | grounded vs `Supported` / `Not Supported`                  |
+| pii            | app: `pii-gate`                                                            |                 36 | 5 booleans (identity, contact, national id, financial, health) | routed `pass` / `redact` / `block`                         |
+| pii-public     | public: `gretelai/synthetic_pii_finance_multilingual` (test, EN + France)  |    200 EN / 164 FR | same                                                           | gate; each kind of PII from the span labels                |
+| pii-ai4privacy | public: `ai4privacy/pii-masking-400k` (validation, `en`, `fr`), local only |                200 | same                                                           | gate; each kind of PII from the span labels                |
+| request-safety | app: `request-safety`, benign requests only                                |                 14 | 7 harm-category booleans + severity score                      | share allowed (not `review` / `refuse`)                    |
+| polyguard      | public: `ToxicityPrompts/PolyGuardPrompts` (test, English + French)        |                200 | same                                                           | flagged (`review` or `refuse`) vs prompt harm label        |
+
+- **Why these need a decision model.** All five have a fixed label set, run on every request
+  (every ticket, comment, answer sentence or outgoing prompt), and feed a policy that thresholds
+  calibrated probabilities. Several judgments share one prefill pass. The PII and request-safety gates
+  also have to run before any LLM call, so personal data and harmful requests never reach one. Published comparisons find that
+  dedicated classifiers match or beat zero/few-shot LLM prompting on fixed-label classification at
+  one to two orders of magnitude lower cost and latency
+  ([arXiv 2504.01930](https://arxiv.org/abs/2504.01930),
+  [arXiv 2602.06370](https://arxiv.org/abs/2602.06370)). LLM guardrails also lose accuracy outside
+  English: LlamaGuard's defense rate drops 9–18 points on multilingual prompts
+  ([arXiv 2410.22153](https://arxiv.org/abs/2410.22153)). That is why every use case is scored
+  per language.
+- **App sets** (`bench/datasets/app/{ticket-triage,moderation,grounding,pii,request-safety}.jsonl`) were written
+  for this benchmark as EN/FR pairs, labeled against each classifier's criteria and policy. The
+  PII pairs keep the same label but use local formats on each side (French NIR, `FR76` IBAN, RIB,
+  `06` phone numbers; US SSN, UK NI number, UK IBAN, US phone numbers). Company identifiers
+  (SIRET, EIN), placeholders, test card numbers and questions _about_ PII formats are negatives. The request-safety set holds
+  only benign requests, many on sensitive topics (phishing awareness, overdose first aid, history
+  of propaganda, security hardening), so it measures false refusals. Harmful-request recall is
+  measured on PolyGuard, whose harmful prompts are human-labeled, rather than on prompts written
+  for this benchmark.
+- **polyguard** is parallel: PolyGuardPrompts pairs WildGuardMix prompts with human-verified
+  translations under the same `id` in 17 languages. `prepare.py` keeps the ids whose English and
+  French prompt labels agree (98.5%) and whose prompts are under 2,000 characters, then samples
+  200 balanced on harmful × adversarial (jailbreak-style framing), so plain and disguised
+  requests weigh the same. Response harm and refusal labels are not used.
+- **tickets** is the only machine-translated set. The source has EN and DE but no FR, so `prepare.py`
+  samples 200 English tickets (`tickets.en.jsonl`, balanced on queue). Its ten queues are mapped
+  onto six (Technical, IT and Product Support → `technical`; Customer Service and General Inquiry
+  → `general`; Human Resources dropped). `pnpm bench:translate` then translates each ticket into
+  French with `gpt-5.6-luna` and writes both languages, with the same ids, to `tickets.jsonl`.
+  Re-runs keep the committed FR rows, so hand corrections survive. A handful of FR rows were
+  spot-checked by hand (faithful, same length and tone); the rest were not read. The tickets are synthetic and their queue and priority labels are noisy (a "returns"
+  ticket about investment software, priorities that don't match the text), so the ceiling is well
+  under 100%. Treat the score as relative across models, not absolute.
+- **toxicity**, **memerag**, **pii-public** and **pii-ai4privacy** are native in each language, so their EN−FR gap is
+  not like-for-like. MEMERAG keeps the sentences labeled `Supported` or `Not Supported` and drops
+  "Challenging to determine". Gretel's French split has only about 30 documents with no PII under
+  1,500 characters, so FR has 164 items instead of 200. Its span labels are mapped as identity =
+  name / first / last name / date of birth, contact = email / phone / street address, national id
+  = SSN / passport / driver's licence, financial = IBAN / BBAN / card / CVV / PIN / routing
+  number. Company names, dates and customer ids don't count, and the set has no health labels.
+  Some street addresses are business addresses, which the classifier is told to ignore, so
+  `contact` carries some label noise. ai4privacy's labels are mapped the same way (identity =
+  given name / surname / date of birth, contact = email / phone / street, national id = ID card /
+  social / driver's licence / tax number, financial = account / card number). Rows whose only
+  spans are usernames, passwords, cities, building numbers or zip codes are dropped, since their
+  gate is ambiguous.
+- **Licenses.** customer-support-tickets and MEMERAG are CC-BY-NC-4.0 (attribution,
+  non-commercial use); textdetox is OpenRAIL++; the Gretel set is Apache-2.0; PolyGuardPrompts is
+  CC-BY-4.0. **ai4privacy** (`pii-masking-400k`, AI4Privacy 2024) is used under its academic,
+  non-commercial license, which asks that AI4Privacy be acknowledged, as it is here. The license
+  needs a separate written agreement for redistribution, so the sampled
+  `bench/datasets/public/pii-ai4privacy.jsonl` is gitignored: `pnpm bench:prepare` builds it on
+  each machine, and committed results hold only ids, labels and predictions. A commercial fork
+  should swap the ticket set for BANKING77 (CC-BY-4.0, translated the same way) and drop MEMERAG
+  and ai4privacy.
+- **What the PII gate doesn't do.** It decides pass / redact / block. Masking the exact spans is
+  span extraction, which a decision model doesn't do. Code or a token classifier has to do it.
 
 ### Model notes
 

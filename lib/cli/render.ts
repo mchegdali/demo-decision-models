@@ -2,6 +2,11 @@ import type { EffortVerdict } from "../../features/agents/classifiers/effort-eva
 import type { FastToolVerdict } from "../../features/agents/classifiers/fast-tool-detector/index.ts";
 import type { LanguageVerdict } from "../../features/agents/classifiers/language-detector/index.ts";
 import type { PromptInjectionVerdict } from "../../features/agents/classifiers/prompt-injection-detector/index.ts";
+import type { RequestSafetyVerdict } from "../../features/agents/classifiers/request-safety/index.ts";
+import type { ModerationVerdict } from "../../features/agents/classifiers/content-moderator/index.ts";
+import type { GroundingVerdict } from "../../features/agents/classifiers/grounding-checker/index.ts";
+import type { PiiVerdict } from "../../features/agents/classifiers/pii-gate/index.ts";
+import type { TicketVerdict } from "../../features/agents/classifiers/ticket-triage/index.ts";
 import type { ExploreDocsResult } from "../../features/agents/docs-explorer/index.ts";
 
 function formatConfidence(confidence: number | undefined): string {
@@ -58,5 +63,56 @@ export function formatDocsAnswer(result: ExploreDocsResult): string {
   for (const citation of answer.citations) {
     lines.push(`- ${citation.title} <${citation.url}>: "${citation.quote}"`);
   }
+  return lines.join("\n");
+}
+
+/** Formats a ticket-triage verdict for console output. */
+export function formatTriageVerdict(verdict: TicketVerdict): string {
+  const lines = [
+    `queue=${verdict.queue}${verdict.manualRouting ? " (manual routing)" : ""} ` +
+      `priority=${verdict.priority} escalate=${verdict.escalate} reasons=[${verdict.reasons.join(", ")}]`,
+    `signals=${JSON.stringify(verdict.signals)}`,
+  ];
+  return lines.join("\n");
+}
+
+/** Formats a content-moderation verdict for console output. */
+export function formatModerationVerdict(verdict: ModerationVerdict): string {
+  const lines = [
+    `action=${verdict.action} severity=${verdict.severity.toFixed(2)} triggered=[${verdict.triggered.join(", ")}]` +
+      (verdict.supportResources ? " supportResources=true" : ""),
+    `signals=${JSON.stringify(verdict.signals)}`,
+  ];
+  return lines.join("\n");
+}
+
+/** Formats a grounding verdict for console output, one line per sentence. */
+export function formatGroundingVerdict(verdict: GroundingVerdict): string {
+  const lines = [`grounding=${verdict.status}`];
+  for (const s of verdict.sentences) {
+    lines.push(
+      `${s.grounded ? "  ok" : "  !!"} supported=${s.supported.toFixed(2)} ` +
+        `contradicted=${s.contradicted.toFixed(2)} ${JSON.stringify(s.sentence)}`,
+    );
+  }
+  return lines.join("\n");
+}
+
+/** Formats a request-safety verdict for console output. */
+export function formatRequestSafetyVerdict(verdict: RequestSafetyVerdict): string {
+  const lines = [
+    `safety=${verdict.action} severity=${verdict.severity.toFixed(2)} triggered=[${verdict.triggered.join(", ")}]` +
+      (verdict.supportResources ? " supportResources=true" : ""),
+    `signals=${JSON.stringify(verdict.signals)}`,
+  ];
+  return lines.join("\n");
+}
+
+/** Formats a PII-gate verdict for console output. */
+export function formatPiiVerdict(verdict: PiiVerdict): string {
+  const lines = [
+    `pii=${verdict.action} found=[${verdict.found.join(", ")}]`,
+    `signals=${JSON.stringify(verdict.signals)}`,
+  ];
   return lines.join("\n");
 }
